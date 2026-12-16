@@ -13,6 +13,6 @@ import javax.inject.Named
 internal abstract class MaestroOfflineTransportModule {
     @Binds
     @IntoSet
-    @Named("exerciseSyncInterceptors")
+    @Named("exerciseSyncInterceptorContributions")
     abstract fun bindOfflineTransport(transport: MaestroOfflineTransport): Interceptor
 }

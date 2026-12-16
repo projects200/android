@@ -79,7 +79,7 @@ object NetworkModule {
         tokenAuthenticator: TokenAuthenticator,
         loggingInterceptor: HttpLoggingInterceptor,
         tokenInterceptor: TokenInterceptor,
-        @Named("exerciseSyncInterceptors") exerciseSyncInterceptors: Set<@JvmSuppressWildcards Interceptor>,
+        @Named("exerciseSyncInterceptors") exerciseSyncInterceptors: List<@JvmSuppressWildcards Interceptor>,
     ): OkHttpClient {
         return OkHttpClient.Builder()
             .authenticator(tokenAuthenticator)

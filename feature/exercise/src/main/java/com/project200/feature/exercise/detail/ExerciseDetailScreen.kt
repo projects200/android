@@ -70,6 +70,12 @@ import com.project200.presentation.utils.UiState
 import com.project200.undabang.feature.exercise.R
 import com.project200.undabang.presentation.R as PresentationR
 
+private enum class PhotoLoadState {
+    LOADING,
+    LOADED,
+    ERROR,
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ExerciseDetailScreen(
@@ -232,17 +238,25 @@ private fun DetailContent(
                                     .height(240.dp)
                                     .testTag("exercise_detail_photos_count_${pictures.size}"),
                         ) { page ->
-                            var loaded by remember(pictures[page].source) { mutableStateOf(false) }
+                            var loadState by remember(pictures[page].source) {
+                                mutableStateOf(PhotoLoadState.LOADING)
+                            }
                             AsyncImage(
                                 model = pictures[page].source,
                                 contentDescription = null,
                                 contentScale = ContentScale.Fit,
-                                onSuccess = { loaded = true },
-                                onError = { loaded = false },
+                                onSuccess = { loadState = PhotoLoadState.LOADED },
+                                onError = { loadState = PhotoLoadState.ERROR },
                                 modifier =
                                     Modifier
                                         .fillMaxSize()
-                                        .testTag(if (loaded) "exercise_detail_photo_loaded" else "exercise_detail_photo_loading"),
+                                        .testTag(
+                                            when (loadState) {
+                                                PhotoLoadState.LOADING -> "exercise_detail_photo_loading"
+                                                PhotoLoadState.LOADED -> "exercise_detail_photo_loaded"
+                                                PhotoLoadState.ERROR -> "exercise_detail_photo_error"
+                                            },
+                                        ),
                             )
                         }
                         if (pictures.size > 1) {

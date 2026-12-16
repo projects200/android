@@ -15,7 +15,7 @@ class ExerciseSyncInterceptorModuleTest {
 
     @Test
     fun `일반 빌드의 빈 추가 바인딩은 기존 클라이언트 순서와 timeout을 유지한다`() {
-        val client = NetworkModule.provideOkHttpClient(authenticator, logging, token, emptySet())
+        val client = NetworkModule.provideOkHttpClient(authenticator, logging, token, emptyList())
 
         assertThat(client.interceptors).hasSize(2)
         assertThat(client.interceptors.last()).isSameInstanceAs(token)
@@ -30,7 +30,7 @@ class ExerciseSyncInterceptorModuleTest {
     @Test
     fun `명시적으로 기여한 인터셉터만 토큰 검사 뒤에 설치한다`() {
         val contribution = mockk<Interceptor>()
-        val client = NetworkModule.provideOkHttpClient(authenticator, logging, token, setOf(contribution))
+        val client = NetworkModule.provideOkHttpClient(authenticator, logging, token, listOf(contribution))
 
         assertThat(client.interceptors).hasSize(3)
         assertThat(client.interceptors[1]).isSameInstanceAs(token)

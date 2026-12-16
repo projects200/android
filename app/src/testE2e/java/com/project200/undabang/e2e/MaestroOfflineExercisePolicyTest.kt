@@ -224,6 +224,23 @@ class MaestroOfflineExercisePolicyTest {
     }
 
     @Test
+    fun `retry trace treats null frozen version and clock as a mismatch`() {
+        val frozen =
+            MaestroOfflineExercisePolicy.inFlight(journal())
+                .put("version", JSONObject.NULL)
+                .put("editedAt", JSONObject.NULL)
+
+        failure("offline_retry_request_trace_mismatch") {
+            MaestroOfflineExercisePolicy.requireRetryTrace(
+                listOf(attempt(outcome = MaestroOfflineTransport.BodyOutcome.INJECTED)),
+                frozen,
+                1,
+                completed = false,
+            )
+        }
+    }
+
+    @Test
     fun `newer local clock accepts HTTP 200 ACK directly with the original stale base and exact request`() {
         val ack = attempt()
         val injected = attempt(outcome = MaestroOfflineTransport.BodyOutcome.INJECTED)

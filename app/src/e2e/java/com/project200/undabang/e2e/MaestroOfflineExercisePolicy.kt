@@ -91,8 +91,8 @@ internal object MaestroOfflineExercisePolicy {
         val first = attempts.firstOrNull() ?: fail(code)
         if (
             injectedCount <= 0 || attempts.size < injectedCount ||
-            first.editId != frozen.getString("requestId") || first.baseVersion != frozen.getLong("version") ||
-            first.editedAt != frozen.getLong("editedAt")
+            first.editId != frozen.optString("requestId") || first.baseVersion != frozen.optLong("version") ||
+            first.editedAt != frozen.optLong("editedAt")
         ) {
             fail(code)
         }
