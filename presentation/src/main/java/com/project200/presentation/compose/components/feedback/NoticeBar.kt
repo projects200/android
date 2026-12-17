@@ -32,9 +32,9 @@ import com.project200.presentation.compose.theme.subtext12
 fun UndabangNoticeBar(
     title: String,
     message: String,
-    actionIcon: Painter,
-    actionContentDescription: String,
-    onActionClick: () -> Unit,
+    actionIcon: Painter? = null,
+    actionContentDescription: String? = null,
+    onActionClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     emphasizeTitle: Boolean = false,
     titleModifier: Modifier = Modifier,
@@ -76,16 +76,18 @@ fun UndabangNoticeBar(
                 color = ColorNoticeText,
             )
         }
-        IconButton(
-            onClick = onActionClick,
-            modifier = actionModifier.size(48.dp),
-        ) {
-            Icon(
-                painter = actionIcon,
-                contentDescription = actionContentDescription,
-                modifier = Modifier.size(20.dp),
-                tint = ColorErrorRed,
-            )
+        if (actionIcon != null && actionContentDescription != null && onActionClick != null) {
+            IconButton(
+                onClick = onActionClick,
+                modifier = actionModifier.size(48.dp),
+            ) {
+                Icon(
+                    painter = actionIcon,
+                    contentDescription = actionContentDescription,
+                    modifier = Modifier.size(20.dp),
+                    tint = ColorErrorRed,
+                )
+            }
         }
     }
 }

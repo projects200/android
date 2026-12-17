@@ -51,6 +51,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.project200.common.utils.CommonDateTimeFormatters
+import com.project200.domain.model.ExercisePhotoSyncState
 import com.project200.domain.model.ExerciseRecord
 import com.project200.presentation.compose.components.feedback.UndabangAlertDialog
 import com.project200.presentation.compose.components.feedback.UndabangNoticeBar
@@ -79,6 +80,8 @@ fun ExerciseDetailScreen(
     onMenuClick: () -> Unit,
     modifier: Modifier = Modifier,
     canShowBodyRetry: Boolean = false,
+    photoSyncState: ExercisePhotoSyncState = ExercisePhotoSyncState.NONE,
+    canShowPhotoRetry: Boolean = false,
     remoteDeleted: Boolean = false,
     onRetryClick: () -> Unit = {},
     onDiscardRemoteClick: () -> Unit = {},
@@ -135,7 +138,7 @@ fun ExerciseDetailScreen(
             )
         },
         bottomBar = {
-            if (isSuccess && (remoteDeleted || canShowBodyRetry)) {
+            if (isSuccess && (remoteDeleted || canShowBodyRetry || photoSyncState != ExercisePhotoSyncState.NONE)) {
                 Box(
                     modifier =
                         Modifier
@@ -154,6 +157,27 @@ fun ExerciseDetailScreen(
                             modifier = Modifier.fillMaxWidth().testTag("exercise_sync_notice"),
                             titleModifier = Modifier.testTag("exercise_remote_deleted"),
                             actionModifier = Modifier.testTag("exercise_remote_discard"),
+                        )
+                    } else if (photoSyncState != ExercisePhotoSyncState.NONE) {
+                        UndabangNoticeBar(
+                            title = stringResource(R.string.exercise_photo_failure),
+                            message =
+                                stringResource(
+                                    when (photoSyncState) {
+                                        ExercisePhotoSyncState.AUTHENTICATION_REQUIRED -> R.string.exercise_photo_authentication_required
+                                        ExercisePhotoSyncState.RECOVERY_REQUIRED -> R.string.exercise_photo_recovery_required
+                                        else -> R.string.exercise_photo_failure_description
+                                    },
+                                ),
+                            actionIcon =
+                                if (canShowPhotoRetry) painterResource(PresentationR.drawable.ic_notice_retry) else null,
+                            actionContentDescription =
+                                if (canShowPhotoRetry) stringResource(R.string.exercise_photo_retry) else null,
+                            onActionClick = if (canShowPhotoRetry) onRetryClick else null,
+                            modifier = Modifier.fillMaxWidth().testTag("exercise_sync_notice"),
+                            emphasizeTitle = true,
+                            titleModifier = Modifier.testTag("exercise_photo_failure"),
+                            actionModifier = Modifier.testTag("exercise_photo_retry"),
                         )
                     } else {
                         UndabangNoticeBar(

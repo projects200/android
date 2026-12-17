@@ -122,13 +122,15 @@ class ExerciseRecordRepositoryImpl
                         val eligible =
                             syncState(account) {
                                 val id = localDataSource.resolveExistingLocalId(recordId, member)
-                                id != null && syncLocalDataSource.canRetryBody(member, id)
+                                id != null &&
+                                    (syncLocalDataSource.canRetryBody(member, id) || syncLocalDataSource.canRetryPhoto(member, id))
                             } == true
                         if (!eligible || !networkMonitor.hasValidatedInternet() || syncScheduler.isBusy()) return@withLock false
                         val stillEligible =
                             syncState(account) {
                                 val id = localDataSource.resolveExistingLocalId(recordId, member)
-                                id != null && syncLocalDataSource.canRetryBody(member, id)
+                                id != null &&
+                                    (syncLocalDataSource.canRetryBody(member, id) || syncLocalDataSource.canRetryPhoto(member, id))
                             } == true
                         if (!stillEligible) return@withLock false
                         if (!syncAccountGuard.isCurrent(account) || !networkMonitor.hasValidatedInternet()) return@withLock false

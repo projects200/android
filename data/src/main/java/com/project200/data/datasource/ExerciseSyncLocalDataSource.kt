@@ -15,9 +15,11 @@ import com.project200.data.local.entity.SyncState
 import com.project200.data.mapper.toModel
 import com.project200.data.mapper.toPostExerciseDTO
 import com.project200.data.mapper.toSyncedEntity
+import com.project200.domain.model.ExercisePhotoSyncState
 import com.project200.domain.model.ExercisePointNotice
 import com.project200.domain.model.ExerciseSyncStatus
 import com.project200.domain.model.canShowExerciseBodyRetry
+import com.project200.domain.model.canShowExercisePhotoRetry
 import com.squareup.moshi.Moshi
 import kotlinx.coroutines.flow.combine
 import java.io.File
@@ -59,6 +61,8 @@ class ExerciseSyncLocalDataSource
                 ExerciseSyncStatus(
                     recordId = id,
                     canShowBodyRetry = canShowExerciseBodyRetry(validated, authenticated, journal.isRetryableBody(), busy),
+                    photoSyncState = journal.photoSyncState(),
+                    canShowPhotoRetry = canShowExercisePhotoRetry(validated, authenticated, journal.photoSyncState(), busy),
                     remoteDeleted = authenticated && journal?.lastError == ExerciseSyncError.REMOTE_DELETED,
                     complete = journal == null && photos.none { it.recordLocalId == id },
                     remoteDeletionToken = journal?.takeIf { it.lastError == ExerciseSyncError.REMOTE_DELETED }?.deletionToken(),
@@ -71,10 +75,34 @@ class ExerciseSyncLocalDataSource
                 recoveryState == ExerciseRecoveryState.RETRYABLE && lastError == ExerciseSyncError.NETWORK_ERROR &&
                 inFlightOperation in setOf(SyncState.CREATE_PENDING, SyncState.UPDATE_PENDING)
 
+        private fun ExerciseSyncEntity?.photoSyncState(): ExercisePhotoSyncState {
+            val entity = this ?: return ExercisePhotoSyncState.NONE
+            val kind =
+                entity.inFlightBody?.let { body ->
+                    runCatching { snapshots.fromJson(body)?.kind }.getOrNull()
+                }
+            if (kind !in setOf(ExerciseRequestKind.UPLOAD, ExerciseRequestKind.DELETE_PHOTO)) {
+                return ExercisePhotoSyncState.NONE
+            }
+            return when {
+                entity.recoveryState == ExerciseRecoveryState.RECOVERY_REQUIRED -> ExercisePhotoSyncState.RECOVERY_REQUIRED
+                entity.recoveryState == ExerciseRecoveryState.RETRYABLE && entity.lastError == ExerciseSyncError.AUTHENTICATION_REQUIRED ->
+                    ExercisePhotoSyncState.AUTHENTICATION_REQUIRED
+                entity.recoveryState == ExerciseRecoveryState.RETRYABLE && entity.lastError == ExerciseSyncError.NETWORK_ERROR ->
+                    ExercisePhotoSyncState.RETRYABLE
+                else -> ExercisePhotoSyncState.NONE
+            }
+        }
+
         suspend fun canRetryBody(
             memberId: String,
             localId: String,
         ): Boolean = journals.get(memberId, localId).isRetryableBody()
+
+        suspend fun canRetryPhoto(
+            memberId: String,
+            localId: String,
+        ): Boolean = journals.get(memberId, localId).photoSyncState() == ExercisePhotoSyncState.RETRYABLE
 
         private fun ExerciseSyncEntity.deletionToken(): String = "$operationId:$revision:$inFlightRequestId"
 
