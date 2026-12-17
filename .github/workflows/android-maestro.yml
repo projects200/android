@@ -163,6 +163,8 @@ jobs:
 
 
       - name: Validate and build exact E2E APK (DEV, debug signing, unchanged ARM filters)
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8"
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace \
