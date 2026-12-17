@@ -165,7 +165,7 @@ internal class MaestroSessionBootstrap
             if (trusted.discoveryDoc?.issuer != cognitoConfig.issuerUri ||
                 !isHttpsEndpoint(trusted.authorizationEndpoint) || !isHttpsEndpoint(trusted.tokenEndpoint)
             ) {
-                throw MaestroSetupFailure("discovery_failed")
+                throw MaestroSetupFailure("discovery_response_invalid")
             }
             return trusted
         }
@@ -178,7 +178,7 @@ internal class MaestroSessionBootstrap
                         AuthorizationServiceConfiguration.fetchFromIssuer(issuer) { configuration, exception ->
                             if (!continuation.isActive) return@fetchFromIssuer
                             if (exception != null || configuration == null) {
-                                continuation.resumeWithException(MaestroSetupFailure("discovery_failed"))
+                                continuation.resumeWithException(MaestroSetupFailure("discovery_request_failed"))
                             } else {
                                 continuation.resume(configuration)
                             }
@@ -189,7 +189,7 @@ internal class MaestroSessionBootstrap
                     if (attempt < DISCOVERY_ATTEMPTS - 1) delay(DISCOVERY_RETRY_DELAY_MILLIS)
                 }
             }
-            throw lastFailure ?: MaestroSetupFailure("discovery_failed")
+            throw lastFailure ?: MaestroSetupFailure("discovery_request_failed")
         }
 
         private fun validateState(

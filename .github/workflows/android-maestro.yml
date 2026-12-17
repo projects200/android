@@ -109,6 +109,25 @@ jobs:
           MAESTRO_FIXTURE_START_DATE: ${{ secrets.MAESTRO_FIXTURE_START_DATE }}
         run: python3 .maestro/scripts/configure-ci.py
 
+      - name: Verify DEV Cognito discovery from CI runner
+        env:
+          COGNITO_USER_POOL_ID_DEV: ${{ secrets.COGNITO_USER_POOL_ID_DEV }}
+          COGNITO_REGION_DEV: ${{ secrets.COGNITO_REGION_DEV }}
+        run: |
+          set -euo pipefail
+          issuer="https://cognito-idp.${COGNITO_REGION_DEV}.amazonaws.com/${COGNITO_USER_POOL_ID_DEV}"
+          for attempt in 1 2 3 4 5; do
+            if curl --fail --silent --max-time 10 \
+              "${issuer}/.well-known/openid-configuration" \
+              -o /dev/null 2>/dev/null; then
+              echo 'DEV Cognito discovery is reachable from the CI runner.'
+              exit 0
+            fi
+            sleep 2
+          done
+          echo 'DEV Cognito discovery is not reachable from the CI runner.' >&2
+          exit 1
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:

@@ -54,6 +54,8 @@ REQUIRED_ENVIRONMENT = frozenset({
 })
 COMMON_FAILURES = {
     "discovery_failed": "discovery",
+    "discovery_request_failed": "discovery-request",
+    "discovery_response_invalid": "discovery-response",
     "refresh_failed": "refresh",
     "fixture_read_failed": "fixture-read",
     "fixture_delete_failed": "fixture-delete",

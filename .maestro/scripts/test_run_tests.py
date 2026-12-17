@@ -532,7 +532,8 @@ class SessionTransportTests(unittest.TestCase):
     def test_common_failures_and_secondary_cleanup_survive_every_bootstrap_scope(self):
         self.transport.pending_sleeps = 0
         common = {
-            "discovery_failed": "discovery", "refresh_failed": "refresh",
+            "discovery_failed": "discovery", "discovery_request_failed": "discovery-request",
+            "discovery_response_invalid": "discovery-response", "refresh_failed": "refresh",
             "fixture_read_failed": "fixture-read", "fixture_delete_failed": "fixture-delete",
             "member_mismatch": "member-mismatch", "untrusted_session": "untrusted-session",
             "dev_configuration_missing": "dev-configuration-missing", "private_file_failed": "private-file",
