@@ -117,15 +117,20 @@ jobs:
           set -euo pipefail
           issuer="https://cognito-idp.${COGNITO_REGION_DEV}.amazonaws.com/${COGNITO_USER_POOL_ID_DEV}"
           for attempt in 1 2 3 4 5; do
-            if curl --fail --silent --max-time 10 \
-              "${issuer}/.well-known/openid-configuration" \
-              -o /dev/null 2>/dev/null; then
+            http_code="$(curl --silent --max-time 10 \
+              --output /dev/null --write-out '%{http_code}' \
+              "${issuer}/.well-known/openid-configuration" 2>/dev/null || true)"
+            if [ "$http_code" = '200' ]; then
               echo 'DEV Cognito discovery is reachable from the CI runner.'
               exit 0
             fi
+            if [ "$http_code" != '000' ]; then
+              echo "DEV Cognito discovery returned HTTP ${http_code}; check the DEV Cognito secrets." >&2
+              exit 1
+            fi
             sleep 2
           done
-          echo 'DEV Cognito discovery is not reachable from the CI runner.' >&2
+          echo 'DEV Cognito discovery has a DNS or connection failure from the CI runner.' >&2
           exit 1
 
       - name: Set up JDK 17
