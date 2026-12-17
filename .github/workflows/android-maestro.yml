@@ -121,6 +121,9 @@ jobs:
         with:
           packages: 'platform-tools'
 
+      - name: Start ADB daemon before emulator launch
+        run: adb start-server
+
       - name: Install pinned Maestro 2.11.0
         env:
           MAESTRO_RELEASE_SHA256: 5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a

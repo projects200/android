@@ -804,7 +804,7 @@ class Device:
         if self.require("shell", "getprop", "ro.kernel.qemu").strip() != b"1":
             raise RunnerFailure("configure-emulator-refuses-physical-devices")
         self.require("root")
-        self.require("wait-for-device")
+        self.wait_until_ready(configure_input=False)
         self.require("shell", "setprop", "persist.sys.locale", "ko-KR")
         self.require("shell", "setprop", "persist.sys.timezone", "Asia/Seoul")
         locale = self.require("shell", "getprop", "persist.sys.locale").strip()
@@ -816,12 +816,21 @@ class Device:
             file=sys.stderr,
         )
         self.require("reboot")
-        self.require("wait-for-device", timeout=180)
-        deadline = time.monotonic() + 180
+        self.wait_until_ready()
+
+    def wait_until_ready(self, timeout=180, configure_input=True):
+        deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            if self.require("shell", "getprop", "sys.boot_completed").strip() == b"1":
-                self.configure_ascii_input()
-                return
+            remaining = deadline - time.monotonic()
+            state_code, state, _ = self.call("get-state", timeout=min(10, remaining))
+            if state_code == 0 and state.strip() == b"device":
+                boot_code, boot_completed, _ = self.call(
+                    "shell", "getprop", "sys.boot_completed", timeout=min(10, remaining)
+                )
+                if boot_code == 0 and boot_completed.strip() == b"1":
+                    if configure_input:
+                        self.configure_ascii_input()
+                    return
             time.sleep(1)
         raise RunnerFailure("emulator-boot-timeout")
 
