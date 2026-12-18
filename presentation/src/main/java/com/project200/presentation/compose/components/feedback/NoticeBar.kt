@@ -24,6 +24,12 @@ import com.project200.presentation.compose.theme.ColorNoticeText
 import com.project200.presentation.compose.theme.ColorWhite300
 import com.project200.presentation.compose.theme.subtext12
 
+data class NoticeBarAction(
+    val icon: Painter,
+    val contentDescription: String,
+    val onClick: () -> Unit,
+)
+
 /**
  * 두 문장과 아이콘 액션을 표시하는 공통 안내 바
  * 표시 조건과 화면 배치, 시스템 인셋은 호출부에서 처리합니다
@@ -32,9 +38,7 @@ import com.project200.presentation.compose.theme.subtext12
 fun UndabangNoticeBar(
     title: String,
     message: String,
-    actionIcon: Painter,
-    actionContentDescription: String,
-    onActionClick: () -> Unit,
+    action: NoticeBarAction? = null,
     modifier: Modifier = Modifier,
     emphasizeTitle: Boolean = false,
     titleModifier: Modifier = Modifier,
@@ -76,16 +80,18 @@ fun UndabangNoticeBar(
                 color = ColorNoticeText,
             )
         }
-        IconButton(
-            onClick = onActionClick,
-            modifier = actionModifier.size(48.dp),
-        ) {
-            Icon(
-                painter = actionIcon,
-                contentDescription = actionContentDescription,
-                modifier = Modifier.size(20.dp),
-                tint = ColorErrorRed,
-            )
+        if (action != null) {
+            IconButton(
+                onClick = action.onClick,
+                modifier = actionModifier.size(48.dp),
+            ) {
+                Icon(
+                    painter = action.icon,
+                    contentDescription = action.contentDescription,
+                    modifier = Modifier.size(20.dp),
+                    tint = ColorErrorRed,
+                )
+            }
         }
     }
 }

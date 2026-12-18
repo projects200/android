@@ -68,8 +68,9 @@ class PeerEmulator:
         try:
             self.process = subprocess.Popen(
                 [emulator, "-avd", names[0], "-read-only", "-port", str(port),
-                 "-no-window", "-no-audio", "-no-boot-anim", "-no-snapshot",
-                 "-gpu", "swiftshader", "-timezone", "Asia/Seoul"],
+                 "-no-window", "-no-audio", "-no-boot-anim", "-no-snapshot-load",
+                 "-no-snapshot-save", "-camera-back", "none", "-camera-front", "none",
+                 "-gpu", "software", "-timezone", "Asia/Seoul"],
                 cwd=core.ROOT, env=env, stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
             )

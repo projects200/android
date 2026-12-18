@@ -76,8 +76,9 @@ class ExerciseDetailViewModel
 
         fun retryBody() {
             val id = initializedRecordId ?: return
-            if (!_syncStatus.value.canShowBodyRetry) return
-            _syncStatus.value = _syncStatus.value.copy(canShowBodyRetry = false)
+            val status = _syncStatus.value
+            if (!status.canShowBodyRetry && !status.canShowPhotoRetry) return
+            _syncStatus.value = status.copy(canShowBodyRetry = false, canShowPhotoRetry = false)
             viewModelScope.launch {
                 if (!syncUi.retry(id)) updateSyncUi()
             }

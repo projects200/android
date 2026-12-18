@@ -35,6 +35,7 @@ import com.project200.data.utils.ExerciseSyncAccountGuard
 import com.project200.domain.manager.ExerciseSyncScheduler
 import com.project200.domain.model.BaseResult
 import com.project200.domain.model.ExerciseCount
+import com.project200.domain.model.ExercisePhotoSyncState
 import com.project200.domain.model.ExerciseRecord
 import com.project200.domain.model.ExerciseSyncResult
 import com.project200.domain.model.ExerciseWriteInput
@@ -1344,7 +1345,7 @@ class ExerciseSyncRepositoryTest {
         }
 
     @Test
-    fun `정상 대기 사진 실패 인증 보류에는 일반 본문 수동 재시도를 예약하지 않는다`() =
+    fun `사진 전송 실패는 본문 재시도와 구분해 사진 재시도를 예약한다`() =
         runTest {
             val pending = create()
             assertThat(repository.retryBody(pending)).isFalse()
@@ -1355,12 +1356,16 @@ class ExerciseSyncRepositoryTest {
             val photo = create(image = image())
             coEvery { remote.postExerciseImages(any(), any(), any(), any(), any()) } throws IOException("사진 유실")
             assertThat(sync()).isEqualTo(ExerciseSyncResult.Retry)
-            assertThat(repository.retryBody(photo)).isFalse()
             val status = syncLocal.observeStatus(member, true, true, false).first().single { it.recordId == photo }
             assertThat(status.canShowBodyRetry).isFalse()
+            assertThat(status.photoSyncState).isEqualTo(ExercisePhotoSyncState.RETRYABLE)
+            assertThat(status.canShowPhotoRetry).isTrue()
+            coEvery { scheduler.isBusy() } returns false
+            coEvery { scheduler.retry(member) } returns true
+            assertThat(repository.retryBody(photo)).isTrue()
             assertThat(status.complete).isFalse()
             assertThat(repository.consumePointNotice(setOf(photo))).isNull()
-            coVerify(exactly = 0) { scheduler.retry(any()) }
+            coVerify(exactly = 1) { scheduler.retry(member) }
         }
 
     @Test

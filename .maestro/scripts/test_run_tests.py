@@ -532,7 +532,8 @@ class SessionTransportTests(unittest.TestCase):
     def test_common_failures_and_secondary_cleanup_survive_every_bootstrap_scope(self):
         self.transport.pending_sleeps = 0
         common = {
-            "discovery_failed": "discovery", "refresh_failed": "refresh",
+            "discovery_failed": "discovery", "discovery_request_failed": "discovery-request",
+            "discovery_response_invalid": "discovery-response", "refresh_failed": "refresh",
             "fixture_read_failed": "fixture-read", "fixture_delete_failed": "fixture-delete",
             "member_mismatch": "member-mismatch", "untrusted_session": "untrusted-session",
             "dev_configuration_missing": "dev-configuration-missing", "private_file_failed": "private-file",
@@ -1362,6 +1363,14 @@ class MaestroFailureArtifactTests(unittest.TestCase):
             {
                 "process": "system-ui", "reason": "broadcast",
                 "load_average": [14.67, 12.04, 6.64], "total_cpu_percent": 98.5,
+            },
+        )
+        self.assertEqual(
+            json.loads((self.destination / "failure-classification.json").read_text(encoding="utf-8")),
+            {
+                "causality": "not-established",
+                "classification": "system-ui-anr-observed",
+                "source": "last-anr-summary",
             },
         )
         for path in self.destination.iterdir():
@@ -2225,6 +2234,7 @@ class DriverConnectivityTests(unittest.TestCase):
             })
             self.assertEqual(summary["forwards"], {"status": "captured", "tcp_ports": []})
 
+
     def test_unavailable_malformed_and_oversized_data_never_publish_original_bytes(self):
         for response, status in (
             ((1, SYNTHETIC_SECRET.encode(), SYNTHETIC_SECRET.encode()), "unavailable"),
@@ -2320,6 +2330,25 @@ class DriverConnectivityTests(unittest.TestCase):
                 runner.run_maestro(self.device, "smoke-tabs", self.output, runner.Redactor(CREDENTIALS), 10)
         self.assertIs(caught.exception, interruption)
         self.device.call.assert_not_called()
+
+
+class RuntimeHealthTests(unittest.TestCase):
+    def test_runtime_health_requires_a_numeric_system_ui_pid(self):
+        device = object.__new__(runner.Device)
+        for response, expected in (
+            ((0, b"6175\n", b""), None),
+            ((0, b"6175 6176\n", b""), None),
+            ((0, b"\n", b""), "emulator-system-ui-not-running"),
+            ((0, b"system-ui\n", b""), "emulator-system-ui-not-running"),
+            ((1, b"", b""), "emulator-system-ui-not-running"),
+        ):
+            with self.subTest(response=response):
+                device.call = mock.Mock(return_value=response)
+                if expected:
+                    with self.assertRaisesRegex(runner.RunnerFailure, expected):
+                        device.verify_runtime_health()
+                else:
+                    device.verify_runtime_health()
 
 
 class AnrCheckpointTests(unittest.TestCase):

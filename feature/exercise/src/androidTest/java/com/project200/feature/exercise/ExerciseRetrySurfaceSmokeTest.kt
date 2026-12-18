@@ -71,6 +71,7 @@ import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.project200.domain.model.ExerciseImageSyncStatus
 import com.project200.domain.model.ExerciseListItem
+import com.project200.domain.model.ExercisePhotoSyncState
 import com.project200.domain.model.ExerciseRecord
 import com.project200.domain.model.ExerciseRecordPicture
 import com.project200.domain.model.canShowExerciseBodyRetry
@@ -314,6 +315,46 @@ class ExerciseRetrySurfaceSmokeTest {
         } finally {
             photo.delete()
         }
+    }
+
+    @Test
+    fun detailPhotoFailureShowsRetryAndRecoveryStateHidesTheAction() {
+        val photoSyncState = mutableStateOf(ExercisePhotoSyncState.RETRYABLE)
+        val retryVisible = mutableStateOf(true)
+        var retries = 0
+        compose.setContent {
+            AppTheme {
+                ExerciseDetailScreen(
+                    state = UiState.Success(record(syncPending = true)),
+                    onBackClick = {},
+                    onShareClick = {},
+                    onMenuClick = {},
+                    photoSyncState = photoSyncState.value,
+                    canShowPhotoRetry = retryVisible.value,
+                    onRetryClick = {
+                        retries++
+                        retryVisible.value = false
+                    },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("exercise_photo_failure").assertIsDisplayed()
+        compose.onNodeWithTag("exercise_photo_retry")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(compose.activity.getString(R.string.exercise_photo_retry))
+            .performClick()
+        compose.runOnIdle { assertEquals(1, retries) }
+        compose.onNodeWithTag("exercise_photo_retry").assertDoesNotExist()
+        assertDetailBody()
+
+        compose.runOnIdle { photoSyncState.value = ExercisePhotoSyncState.RECOVERY_REQUIRED }
+        compose.onNodeWithText(
+            compose.activity.getString(R.string.exercise_photo_recovery_required),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        compose.onNodeWithTag("exercise_photo_retry").assertDoesNotExist()
+        assertDetailBody()
     }
 
     @Test

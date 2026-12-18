@@ -54,6 +54,8 @@ class ExerciseDetailFragment : Fragment() {
                         )
                     },
                     canShowBodyRetry = syncStatus.canShowBodyRetry,
+                    photoSyncState = syncStatus.photoSyncState,
+                    canShowPhotoRetry = syncStatus.canShowPhotoRetry,
                     remoteDeleted = syncStatus.remoteDeleted,
                     onRetryClick = viewModel::retryBody,
                     onDiscardRemoteClick = { viewModel.discardRemoteDeleted(syncStatus) },
