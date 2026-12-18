@@ -871,6 +871,12 @@ class Device:
         if not locale_matches or not timezone_matches:
             raise RunnerFailure("device-must-use-ko-KR-and-Asia-Seoul")
 
+    def verify_runtime_health(self):
+        # boot_completed만으로는 System UI가 실제로 살아 있는지 확인할 수 없습니다.
+        code, output, _ = self.call("shell", "pidof", "com.android.systemui", timeout=10)
+        if code != 0 or not re.fullmatch(rb"[0-9]+(?: [0-9]+)*\n?", output) or not output.strip():
+            raise RunnerFailure("emulator-system-ui-not-running")
+
     def exercise_variables(self):
         output = self.require("shell", "date", "+%Y-%m-%dT%H:%M:%S%z")
         try:
@@ -1136,19 +1142,49 @@ def parse_last_anr(report):
 
 
 def save_failure_anr(device, destination):
+    summary = None
     try:
         code, output, _ = device.call("shell", "dumpsys", "activity", "lastanr", timeout=30)
         if code != 0:
-            return
+            return summary
         # 마지막 ANR은 이전 사건일 수 있습니다. 원문·PID·창 제목·Intent는 공개하지 않습니다.
         summary = parse_last_anr(output.decode("utf-8", "replace"))
         destination.mkdir(parents=True, exist_ok=True)
         (destination / "last-anr-summary.json").write_text(
             json.dumps(summary, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8",
         )
+        return summary
     except RunInterrupted:
         raise
     except (RunnerFailure, OSError, ValueError):
+        return summary
+
+
+def failure_classification(last_anr):
+    # 마지막 ANR은 기기 과거 이력이므로 현재 Maestro 실패의 원인으로 단정하지 않습니다.
+    process = last_anr.get("process") if isinstance(last_anr, dict) else None
+    return {
+        "source": "last-anr-summary",
+        "causality": "not-established",
+        "classification": {
+            "system-ui": "system-ui-anr-observed",
+            "application": "application-anr-observed",
+            "other": "other-anr-observed",
+            "unknown": "anr-not-observed",
+        }.get(process, "anr-diagnostic-unavailable"),
+    }
+
+
+def save_failure_classification(last_anr, destination):
+    try:
+        destination.mkdir(parents=True, exist_ok=True)
+        (destination / "failure-classification.json").write_text(
+            json.dumps(failure_classification(last_anr), sort_keys=True, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
+    except RunInterrupted:
+        raise
+    except (OSError, ValueError):
         return
 
 
@@ -1586,7 +1622,8 @@ def _run_maestro(device, flow, output, redactor, timeout, fixture_start_date=Non
             code, stdout, stderr = command(argv, env, timeout=timeout)
             if code != 0:
                 save_failure_logcat(device, output / flow, redactor)
-                save_failure_anr(device, output / flow)
+                last_anr = save_failure_anr(device, output / flow)
+                save_failure_classification(last_anr, output / flow)
                 save_failure_anr_events(device, output / flow)
                 raise RunnerFailure("maestro-flow-failed")
             maestro_result(report)
@@ -1787,6 +1824,7 @@ def run_suite(args):
                     device = Device(args.device)
                     if args.configure_emulator:
                         device.configure_emulator()
+                    device.verify_runtime_health()
                     device.verify_locale()
                     if args.apk:
                         device.install(Path(args.apk).resolve())

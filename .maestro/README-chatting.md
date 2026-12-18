@@ -54,10 +54,10 @@ python3 .maestro/scripts/run-tests.py --suite chatting \
 
 기존 두 번째 장치가 있으면 `--peer-device <B의 ADB serial>`을 추가합니다.
 A와 B serial은 달라야 합니다. 없으면 드라이버는 A의 `emu avd name`으로 동일한 설치 AVD를
-찾아 `emulator -avd <name> -read-only -no-snapshot -port <빈 짝수 포트>`로 두 번째 인스턴스를
+찾아 `emulator -avd <name> -read-only -no-snapshot-load -no-snapshot-save -port <빈 짝수 포트>`로 두 번째 인스턴스를
 띄웁니다. 콘솔/ADB 포트 쌍을 확인하고 실제 `sys.boot_completed=1`까지 폴링합니다.
 기존 AVD 이미지는 수정하지 않습니다. 종료 시 read-only 인스턴스의 임시 변경은 폐기됩니다.
-CI의 A와 자동 생성 B는 `-read-only`·`-gpu swiftshader`를 사용합니다.
+CI의 A와 자동 생성 B는 `-read-only`·`-gpu software`를 사용하고 스냅샷 저장/복원과 카메라를 끕니다.
 자동 시작은 에뮬레이터 A와 SDK의 `emulator` 도구를 요구합니다. 실기기 A라면
 `--peer-device`로 독립 장치를 지정합니다.
 
