@@ -62,7 +62,11 @@ class ExerciseMainViewModel
 
         private fun updateSyncUi() {
             val visible = _exerciseList.value.orEmpty().map { it.recordId }.toSet()
-            _retryIds.value = statuses.filter { it.recordId in visible && it.canShowBodyRetry }.map { it.recordId }.toSet()
+            _retryIds.value =
+                statuses
+                    .filter { it.recordId in visible && (it.canShowBodyRetry || it.canShowPhotoRetry) }
+                    .map { it.recordId }
+                    .toSet()
             if (screenStarted && noticeJob?.isActive != true) {
                 noticeJob =
                     viewModelScope.launch {

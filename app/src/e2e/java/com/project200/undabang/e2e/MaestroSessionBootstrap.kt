@@ -6,6 +6,7 @@ import com.project200.undabang.oauth.AuthManager
 import com.project200.undabang.oauth.AuthStateManager
 import com.project200.undabang.oauth.TokenRefreshResult
 import com.project200.undabang.oauth.config.CognitoConfig
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import net.openid.appauth.AuthState
 import net.openid.appauth.AuthorizationServiceConfiguration
@@ -159,24 +160,36 @@ internal class MaestroSessionBootstrap
             val issuer = Uri.parse(cognitoConfig.issuerUri)
             if (!isHttpsEndpoint(issuer)) throw MaestroSetupFailure("dev_configuration_missing")
 
-            val trusted =
-                suspendCancellableCoroutine<AuthorizationServiceConfiguration> { continuation ->
-                    AuthorizationServiceConfiguration.fetchFromIssuer(issuer) { configuration, exception ->
-                        if (!continuation.isActive) return@fetchFromIssuer
-                        if (exception != null || configuration == null) {
-                            continuation.resumeWithException(MaestroSetupFailure("discovery_failed"))
-                        } else {
-                            continuation.resume(configuration)
-                        }
-                    }
-                }
+            val trusted = fetchDiscoveryWithRetry(issuer)
             // AppAuth의 discovery 조회 자체는 issuer 일치를 검사하지 않으므로 별도로 확인합니다
             if (trusted.discoveryDoc?.issuer != cognitoConfig.issuerUri ||
                 !isHttpsEndpoint(trusted.authorizationEndpoint) || !isHttpsEndpoint(trusted.tokenEndpoint)
             ) {
-                throw MaestroSetupFailure("discovery_failed")
+                throw MaestroSetupFailure("discovery_response_invalid")
             }
             return trusted
+        }
+
+        private suspend fun fetchDiscoveryWithRetry(issuer: Uri): AuthorizationServiceConfiguration {
+            var lastFailure: MaestroSetupFailure? = null
+            repeat(DISCOVERY_ATTEMPTS) { attempt ->
+                try {
+                    return suspendCancellableCoroutine { continuation ->
+                        AuthorizationServiceConfiguration.fetchFromIssuer(issuer) { configuration, exception ->
+                            if (!continuation.isActive) return@fetchFromIssuer
+                            if (exception != null || configuration == null) {
+                                continuation.resumeWithException(MaestroSetupFailure("discovery_request_failed"))
+                            } else {
+                                continuation.resume(configuration)
+                            }
+                        }
+                    }
+                } catch (failure: MaestroSetupFailure) {
+                    lastFailure = failure
+                    if (attempt < DISCOVERY_ATTEMPTS - 1) delay(DISCOVERY_RETRY_DELAY_MILLIS)
+                }
+            }
+            throw lastFailure ?: MaestroSetupFailure("discovery_request_failed")
         }
 
         private fun validateState(
@@ -217,4 +230,9 @@ internal class MaestroSessionBootstrap
 
         private fun isHttpsEndpoint(uri: Uri): Boolean =
             uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null
+
+        private companion object {
+            const val DISCOVERY_ATTEMPTS = 3
+            const val DISCOVERY_RETRY_DELAY_MILLIS = 2_000L
+        }
     }

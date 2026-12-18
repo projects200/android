@@ -109,6 +109,30 @@ jobs:
           MAESTRO_FIXTURE_START_DATE: ${{ secrets.MAESTRO_FIXTURE_START_DATE }}
         run: python3 .maestro/scripts/configure-ci.py
 
+      - name: Verify DEV Cognito discovery from CI runner
+        env:
+          COGNITO_USER_POOL_ID_DEV: ${{ secrets.COGNITO_USER_POOL_ID_DEV }}
+          COGNITO_REGION_DEV: ${{ secrets.COGNITO_REGION_DEV }}
+        run: |
+          set -euo pipefail
+          issuer="https://cognito-idp.${COGNITO_REGION_DEV}.amazonaws.com/${COGNITO_USER_POOL_ID_DEV}"
+          for attempt in 1 2 3 4 5; do
+            http_code="$(curl --silent --max-time 10 \
+              --output /dev/null --write-out '%{http_code}' \
+              "${issuer}/.well-known/openid-configuration" 2>/dev/null || true)"
+            if [ "$http_code" = '200' ]; then
+              echo 'DEV Cognito discovery is reachable from the CI runner.'
+              exit 0
+            fi
+            if [ "$http_code" != '000' ]; then
+              echo "DEV Cognito discovery returned HTTP ${http_code}; check the DEV Cognito secrets." >&2
+              exit 1
+            fi
+            sleep 2
+          done
+          echo 'DEV Cognito discovery has a DNS or connection failure from the CI runner.' >&2
+          exit 1
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -120,6 +144,9 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
+
+      - name: Start ADB daemon before emulator launch
+        run: adb start-server
 
       - name: Install pinned Maestro 2.11.0
         env:
@@ -160,6 +187,8 @@ jobs:
 
 
       - name: Validate and build exact E2E APK (DEV, debug signing, unchanged ARM filters)
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8"
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace \
@@ -214,7 +243,18 @@ jobs:
           heap-size: 512M
           disable-animations: true
           pre-emulator-launch-script: df -h "$ANDROID_AVD_HOME"
-          emulator-options: -no-window -read-only -gpu swiftshader -noaudio -no-boot-anim -no-snapshot -memory 4096 -timezone Asia/Seoul
+          emulator-options: >-
+            -no-window
+            -read-only
+            -gpu software
+            -noaudio
+            -no-boot-anim
+            -no-snapshot-load
+            -no-snapshot-save
+            -camera-back none
+            -camera-front none
+            -memory 4096
+            -timezone Asia/Seoul
           # 선택 API에서도 설치 전 실제 abilist/APK 교집합 검사로 ARM translation을 확인합니다.
           script: python3 .maestro/scripts/run-tests.py --suite "$MAESTRO_SUITE" --device emulator-5554 --configure-emulator --apk app/build/outputs/apk/e2e/app-e2e.apk
 
