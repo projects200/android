@@ -53,6 +53,7 @@ import coil.compose.AsyncImage
 import com.project200.common.utils.CommonDateTimeFormatters
 import com.project200.domain.model.ExercisePhotoSyncState
 import com.project200.domain.model.ExerciseRecord
+import com.project200.presentation.compose.components.feedback.NoticeBarAction
 import com.project200.presentation.compose.components.feedback.UndabangAlertDialog
 import com.project200.presentation.compose.components.feedback.UndabangNoticeBar
 import com.project200.presentation.compose.components.layout.UndabangScaffold
@@ -151,9 +152,12 @@ fun ExerciseDetailScreen(
                         UndabangNoticeBar(
                             title = stringResource(R.string.exercise_remote_deleted),
                             message = stringResource(R.string.exercise_remote_deleted_description),
-                            actionIcon = painterResource(PresentationR.drawable.ic_trash),
-                            actionContentDescription = stringResource(R.string.exercise_remote_discard),
-                            onActionClick = { confirmDiscard = onDiscardRemoteClick },
+                            action =
+                                NoticeBarAction(
+                                    icon = painterResource(PresentationR.drawable.ic_trash),
+                                    contentDescription = stringResource(R.string.exercise_remote_discard),
+                                    onClick = { confirmDiscard = onDiscardRemoteClick },
+                                ),
                             modifier = Modifier.fillMaxWidth().testTag("exercise_sync_notice"),
                             titleModifier = Modifier.testTag("exercise_remote_deleted"),
                             actionModifier = Modifier.testTag("exercise_remote_discard"),
@@ -165,15 +169,21 @@ fun ExerciseDetailScreen(
                                 stringResource(
                                     when (photoSyncState) {
                                         ExercisePhotoSyncState.AUTHENTICATION_REQUIRED -> R.string.exercise_photo_authentication_required
+                                        ExercisePhotoSyncState.RETRYABLE -> R.string.exercise_photo_failure_description
                                         ExercisePhotoSyncState.RECOVERY_REQUIRED -> R.string.exercise_photo_recovery_required
-                                        else -> R.string.exercise_photo_failure_description
+                                        ExercisePhotoSyncState.NONE -> error("사진 동기화 상태가 없는 경우에는 사진 안내를 표시하지 않습니다")
                                     },
                                 ),
-                            actionIcon =
-                                if (canShowPhotoRetry) painterResource(PresentationR.drawable.ic_notice_retry) else null,
-                            actionContentDescription =
-                                if (canShowPhotoRetry) stringResource(R.string.exercise_photo_retry) else null,
-                            onActionClick = if (canShowPhotoRetry) onRetryClick else null,
+                            action =
+                                if (canShowPhotoRetry) {
+                                    NoticeBarAction(
+                                        icon = painterResource(PresentationR.drawable.ic_notice_retry),
+                                        contentDescription = stringResource(R.string.exercise_photo_retry),
+                                        onClick = onRetryClick,
+                                    )
+                                } else {
+                                    null
+                                },
                             modifier = Modifier.fillMaxWidth().testTag("exercise_sync_notice"),
                             emphasizeTitle = true,
                             titleModifier = Modifier.testTag("exercise_photo_failure"),
@@ -183,9 +193,12 @@ fun ExerciseDetailScreen(
                         UndabangNoticeBar(
                             title = stringResource(R.string.exercise_body_failure),
                             message = stringResource(R.string.exercise_body_failure_description),
-                            actionIcon = painterResource(PresentationR.drawable.ic_notice_retry),
-                            actionContentDescription = stringResource(R.string.exercise_body_retry),
-                            onActionClick = onRetryClick,
+                            action =
+                                NoticeBarAction(
+                                    icon = painterResource(PresentationR.drawable.ic_notice_retry),
+                                    contentDescription = stringResource(R.string.exercise_body_retry),
+                                    onClick = onRetryClick,
+                                ),
                             modifier = Modifier.fillMaxWidth().testTag("exercise_sync_notice"),
                             emphasizeTitle = true,
                             titleModifier = Modifier.testTag("exercise_body_failure"),

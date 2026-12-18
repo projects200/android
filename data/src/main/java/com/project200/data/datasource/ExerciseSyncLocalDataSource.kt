@@ -58,11 +58,12 @@ class ExerciseSyncLocalDataSource
         ) { pending, photos, receipts ->
             (pending.map { it.localId } + photos.map { it.recordLocalId } + receipts.map { it.recordLocalId }).distinct().map { id ->
                 val journal = pending.singleOrNull { it.localId == id }
+                val photoSyncState = journal.photoSyncState()
                 ExerciseSyncStatus(
                     recordId = id,
                     canShowBodyRetry = canShowExerciseBodyRetry(validated, authenticated, journal.isRetryableBody(), busy),
-                    photoSyncState = journal.photoSyncState(),
-                    canShowPhotoRetry = canShowExercisePhotoRetry(validated, authenticated, journal.photoSyncState(), busy),
+                    photoSyncState = photoSyncState,
+                    canShowPhotoRetry = canShowExercisePhotoRetry(validated, authenticated, photoSyncState, busy),
                     remoteDeleted = authenticated && journal?.lastError == ExerciseSyncError.REMOTE_DELETED,
                     complete = journal == null && photos.none { it.recordLocalId == id },
                     remoteDeletionToken = journal?.takeIf { it.lastError == ExerciseSyncError.REMOTE_DELETED }?.deletionToken(),
