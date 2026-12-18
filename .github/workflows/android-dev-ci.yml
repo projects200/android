@@ -68,12 +68,28 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build/ci
-          ./gradlew --no-daemon --console=plain :feature:exercise:dependencyInsight \
-            --dependency androidx.compose.foundation:foundation --configuration debugCompileClasspath \
-            2>&1 | tee build/ci/compose-compile-tasks.log
-          ./gradlew --no-daemon --console=plain :app:dependencyInsight \
-            --dependency androidx.compose.foundation:foundation --configuration e2eRuntimeClasspath \
-            2>&1 | tee build/ci/compose-runtime-tasks.log
+          run_dependency_insight() {
+            local log_file="$1"
+            shift
+            local attempt
+            for attempt in 1 2 3; do
+              if ./gradlew --no-daemon --console=plain "$@" 2>&1 | tee -a "$log_file"; then
+                return 0
+              fi
+              if [ "$attempt" -lt 3 ]; then
+                echo "dependencyInsight failed; retrying in $((attempt * 10))s (attempt $((attempt + 1))/3)" | tee -a "$log_file"
+                sleep $((attempt * 10))
+              fi
+            done
+            return 1
+          }
+
+          run_dependency_insight build/ci/compose-compile-tasks.log \
+            :feature:exercise:dependencyInsight \
+            --dependency androidx.compose.foundation:foundation --configuration debugCompileClasspath
+          run_dependency_insight build/ci/compose-runtime-tasks.log \
+            :app:dependencyInsight \
+            --dependency androidx.compose.foundation:foundation --configuration e2eRuntimeClasspath
 
       - name: Run test-only validation without distribution or deployment
         id: validation
