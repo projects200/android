@@ -1,0 +1,7 @@
+{
+  "flows": ["auth-logout"],
+  "apiLevel": 34,
+  "fixture": false,
+  "requiredEnvironment": [],
+  "driver": null
+}
