@@ -1,0 +1,47 @@
+appId: com.project200.undabang
+name: 실제 로그아웃 후 재실행 상태 확인
+tags:
+  - auth
+  - requires-login
+---
+# 공통 준비 단계에서 인증된 DEV 계정을 복원한 뒤 실제 설정 UI에서 로그아웃합니다.
+- runFlow: ../subflows/launch-logged-in.yaml
+- tapOn:
+    id: profile_nav_graph
+- extendedWaitUntil:
+    visible: "최근 30일 운동 횟수"
+    timeout: 30000
+- tapOn:
+    id: setting_btn
+- extendedWaitUntil:
+    visible: "설정"
+    timeout: 30000
+- tapOn: "로그아웃"
+- extendedWaitUntil:
+    visible: "정말 로그아웃 하시겠어요?"
+    timeout: 10000
+- assertVisible: "아직 전송하지 않은 운동·타이머 변경사항과 이 기기에만 저장된 사진이 있다면 로그아웃 시 삭제됩니다. 다시 로그인해도 복구할 수 없습니다."
+- tapOn: "로그아웃"
+
+# Cognito 종료 브라우저가 앞에 표시될 수 있으므로 앱으로 돌아와 로컬 결과를 검사합니다.
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: kakao_login_btn
+    timeout: 60000
+- assertVisible:
+    id: google_login_btn
+- assertNotVisible:
+    id: profile_nav_graph
+
+# 재실행에서도 앱 데이터를 초기화하지 않습니다.
+- stopApp
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: kakao_login_btn
+    timeout: 60000
+- assertVisible:
+    id: google_login_btn

@@ -32,7 +32,7 @@ class FeatureSuiteTests(unittest.TestCase):
         self.root = Path(temporary.name)
         (self.root / ".maestro" / "suites").mkdir(parents=True)
         (self.root / ".maestro" / "flows").mkdir()
-        for name in ("smoke-tabs", "login-screen", "exercise-form-entry", "exercise-crud", "profile-edit"):
+        for name in ("smoke-tabs", "login-screen", "exercise-form-entry", "exercise-crud", "profile-edit", "auth-logout"):
             (self.root / ".maestro" / "flows" / (name + ".yaml")).write_text("appId: test\n---\n")
         patch = mock.patch.object(runner, "ROOT", self.root)
         patch.start()
@@ -81,6 +81,36 @@ class FeatureSuiteTests(unittest.TestCase):
         suites = runner.select_suites("ci")
         self.assertEqual(runner.selected_flows(suites), ["smoke-tabs", "profile-edit", "login-screen"])
         self.assertEqual(runner.required_api(suites), 33)
+
+    def test_auth_logout_is_independent_and_excluded_from_default_ci(self):
+        self.publish()
+        (self.root / ".maestro" / "suites" / "auth-logout.json").write_text(json.dumps({
+            "flows": ["auth-logout"], "apiLevel": 34, "fixture": False,
+            "requiredEnvironment": [], "driver": None,
+        }))
+        self.assertEqual(
+            runner.selected_flows(runner.select_suites("auth-logout")), ["auth-logout"],
+        )
+        self.assertEqual(
+            runner.selected_flows(runner.select_suites("ci")),
+            ["smoke-tabs", "profile-edit", "login-screen"],
+        )
+        self.assertIn("auth-logout", runner.selected_flows(runner.select_suites("all")))
+
+    def test_auth_logout_prepares_and_cleans_up_a_real_session(self):
+        device = mock.Mock()
+        device.bootstrap.return_value = {}
+        credentials = {"fixtureStartDate": "2026-01-01"}
+        suite = {"name": "auth-logout", "flows": ["auth-logout"], "fixture": False}
+        with mock.patch.object(runner, "run_maestro"):
+            result, safe = runner.run_ordinary_flow(
+                SimpleNamespace(flow_timeout=10), device, suite, "auth-logout",
+                self.root, runner.Redactor(credentials), credentials, {}, None,
+            )
+        self.assertTrue(safe)
+        self.assertEqual(result[2], [])
+        self.assertEqual([call.args[0] for call in device.bootstrap.call_args_list], ["prepare", "cleanup"])
+        self.assertEqual(device.clear.call_count, 2)
 
     def test_only_ci_excludes_chatting_and_keeps_matching_with_login_last(self):
         self.publish_matching_and_chatting()

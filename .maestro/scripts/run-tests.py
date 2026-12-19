@@ -410,7 +410,7 @@ def select_suites(name):
             suites.append(builtin_suite(FLOWS["regression"]))
         suites.extend(
             descriptor for feature, descriptor in descriptors.items()
-            if name != "ci" or feature != "chatting"
+            if name != "ci" or feature not in {"chatting", "auth-logout"}
         )
         suites.append(builtin_suite(("login-screen",)))
     elif name in FLOWS:
