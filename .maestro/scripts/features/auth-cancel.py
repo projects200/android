@@ -30,7 +30,7 @@ def provider_screen_visible(ui_dump, flow):
 
 def provider_ui(device):
     path = "/sdcard/undabang-auth-" + uuid.uuid4().hex + ".xml"
-    # 인증 화면 원문은 호스트 아티팩트에 저장하지 않고 기기 임시 파일도 즉시 지웁니다.
+    # 인증 화면 원문은 호스트 아티팩트에 저장하지 않고 기기 임시 파일도 즉시 지웁니다
     script = "trap 'rm -f " + path + "' EXIT; uiautomator dump " + path + " >/dev/null && cat " + path
     code, output, _ = device.call("shell", "sh", "-c", script, timeout=15)
     return output if code == 0 else b""

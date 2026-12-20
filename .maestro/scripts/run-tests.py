@@ -1640,7 +1640,7 @@ def _run_maestro(device, flow, output, redactor, timeout, fixture_start_date=Non
                 pass
             raise
         finally:
-            # 외부 인증 화면에는 계정 정보가 보일 수 있어 원문 디버그 산출물을 저장하지 않습니다.
+            # 외부 인증 화면에는 계정 정보가 보일 수 있어 원문 디버그 산출물을 저장하지 않습니다
             if not flow.startswith("auth-cancel-"):
                 save_debug(raw, output / flow, redactor, stdout + b"\n" + stderr)
 
