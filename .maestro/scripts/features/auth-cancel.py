@@ -10,8 +10,8 @@ FLOWS = ("auth-cancel-kakao", "auth-cancel-google")
 BROWSER_PACKAGE = "com.android.chrome"
 APP_PACKAGE = "com.project200.undabang"
 PROVIDER_MARKERS = {
-    "auth-cancel-kakao": (b"Kakao", "카카오".encode("utf-8"), b"accounts.kakao.com"),
-    "auth-cancel-google": (b"Google", b"accounts.google.com"),
+    "auth-cancel-kakao": b"accounts.kakao.com",
+    "auth-cancel-google": b"accounts.google.com",
 }
 
 
@@ -25,7 +25,7 @@ def focused_package(window_dump):
 def provider_screen_visible(ui_dump, flow):
     if not isinstance(ui_dump, bytes) or len(ui_dump) > 1048576 or b"<hierarchy" not in ui_dump:
         return False
-    return any(marker in ui_dump for marker in PROVIDER_MARKERS[flow])
+    return PROVIDER_MARKERS[flow] in ui_dump
 
 
 def provider_ui(device):

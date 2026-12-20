@@ -21,7 +21,8 @@ class AuthCancelTests(unittest.TestCase):
     def test_browser_requires_foreground_package_and_provider_screen(self):
         window = b"mCurrentFocus=Window{a1 u0 com.android.chrome/com.google.android.apps.chrome.Main}"
         self.assertEqual(auth_cancel.focused_package(window), "com.android.chrome")
-        self.assertTrue(auth_cancel.provider_screen_visible(b'<hierarchy text="Google"/>', "auth-cancel-google"))
+        self.assertTrue(auth_cancel.provider_screen_visible(b'<hierarchy text="accounts.google.com"/>', "auth-cancel-google"))
+        self.assertFalse(auth_cancel.provider_screen_visible(b'<hierarchy text="Google"/>', "auth-cancel-google"))
         self.assertFalse(auth_cancel.provider_screen_visible(b'<hierarchy text="Kakao"/>', "auth-cancel-google"))
         self.assertFalse(auth_cancel.provider_screen_visible(b'<hierarchy text="Google"/>', "auth-cancel-kakao"))
         self.assertIsNone(auth_cancel.focused_package(b"mCurrentFocus=null"))
