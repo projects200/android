@@ -409,7 +409,7 @@ def select_suites(name):
         suites = [builtin_suite(("smoke-tabs",))]
         if name == "all":
             suites.append(builtin_suite(FLOWS["regression"]))
-        excluded = {"auth-login", "chatting"} if name == "ci" else {"auth-login"}
+        excluded = {"auth-login", "auth-signup", "chatting"} if name == "ci" else {"auth-login", "auth-signup"}
         suites.extend(
             descriptor for feature, descriptor in descriptors.items()
             if feature not in excluded
@@ -1804,7 +1804,7 @@ def run_suite(args):
         selected = selected_flows(suites)
         environment = read_required_environment(suites)
         credentials = read_credentials() if any(
-            flow != "login-screen" and not flow.startswith("auth-login-") for flow in selected
+            flow != "login-screen" and not flow.startswith(("auth-login-", "auth-signup-")) for flow in selected
         ) else None
         peer = read_credentials("MAESTRO_PEER_") if "MAESTRO_PEER_AUTH_STATE_JSON" in environment else None
         redactor = Redactor({"primary": credentials, "peer": peer, "feature": environment})
@@ -1908,7 +1908,7 @@ def main():
             print("Required emulator API: " + str(api))
             try:
                 read_required_environment(suites)
-                if any(flow != "login-screen" and not flow.startswith("auth-login-") for flow in selected):
+                if any(flow != "login-screen" and not flow.startswith(("auth-login-", "auth-signup-")) for flow in selected):
                     read_credentials()
             except RunnerFailure as failure:
                 output = ROOT / "build" / "maestro" / "preflight"

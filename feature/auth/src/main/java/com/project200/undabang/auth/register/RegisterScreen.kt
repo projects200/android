@@ -22,10 +22,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -48,6 +52,7 @@ import com.project200.undabang.presentation.R as PresentationR
 
 private const val LARGE_FONT_SCALE_THRESHOLD = 1.5f
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun RegisterScreen(
     nickname: String,
@@ -67,6 +72,7 @@ fun RegisterScreen(
         modifier =
             modifier
                 .fillMaxSize()
+                .semantics { testTagsAsResourceId = true }
                 .background(ColorWhite300)
                 .padding(horizontal = 20.dp),
     ) {
@@ -116,7 +122,10 @@ fun RegisterScreen(
             text = stringResource(PresentationR.string.complete),
             onClick = onCompleteClick,
             enabled = isFormValid,
-            modifier = Modifier.fillMaxWidth(),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("register_complete"),
         )
 
         Spacer(Modifier.height(32.dp))
@@ -145,7 +154,10 @@ private fun NicknameSection(
                 onValueChange = onNicknameChange,
                 variant = TextFieldVariant.Underline,
                 maxLength = 30,
-                modifier = Modifier.weight(1f),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .testTag("register_nickname"),
             )
         }
         Spacer(Modifier.height(4.dp))
@@ -185,6 +197,7 @@ private fun BirthSection(
             modifier =
                 Modifier
                     .weight(1f)
+                    .testTag("register_birth")
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
