@@ -33,7 +33,7 @@ class AuthCancelTests(unittest.TestCase):
             b"mCurrentFocus=Window{a1 u0 com.project200.undabang/.auth.LoginActivity}",
             b"",
         )
-        with mock.patch.object(auth_cancel.time, "monotonic", side_effect=[0, 1]), mock.patch.object(
+        with mock.patch.object(auth_cancel.time, "monotonic", side_effect=[0, 0, 1]), mock.patch.object(
             auth_cancel.time, "sleep",
         ), self.assertRaisesRegex(
             RuntimeError, "auth-browser-not-opened",
