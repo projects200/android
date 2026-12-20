@@ -118,7 +118,17 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 4096
+          # UI smoke가 이전 AVD 상태와 카메라 초기화에 영향받지 않도록 매 실행을 깨끗하게 시작합니다.
+          emulator-options: >-
+            -no-window
+            -gpu swiftshader_indirect
+            -noaudio
+            -no-boot-anim
+            -no-snapshot-load
+            -no-snapshot-save
+            -camera-back none
+            -camera-front none
+            -memory 4096
           # The library test APK hosts real views/Compose only. Do not install the
           # account-enabled app APK or run authenticated Maestro in this workflow.
           script: >-
