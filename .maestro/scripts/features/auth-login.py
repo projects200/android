@@ -12,7 +12,7 @@ FLOWS = ("auth-login-google",)
 APP_PACKAGE = "com.project200.undabang"
 BROWSER_PACKAGE = "com.android.chrome"
 PROVIDER_MARKERS = {
-    "auth-login-google": (b"Google", b"accounts.google.com"),
+    "auth-login-google": b"accounts.google.com",
 }
 MEMBER_KEYS = {
     "auth-login-google": "MAESTRO_AUTH_GOOGLE_MEMBER_ID",
@@ -29,7 +29,7 @@ def focused_package(window_dump):
 def provider_screen_visible(ui_dump, flow):
     if not isinstance(ui_dump, bytes) or len(ui_dump) > 1048576 or b"<hierarchy" not in ui_dump:
         return False
-    return any(marker in ui_dump for marker in PROVIDER_MARKERS[flow])
+    return PROVIDER_MARKERS[flow] in ui_dump
 
 
 def provider_ui(device):

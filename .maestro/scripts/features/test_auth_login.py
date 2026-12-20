@@ -44,6 +44,7 @@ class AuthLoginEvidenceTest(unittest.TestCase):
 
     def test_provider_screen_requires_a_real_ui_dump(self):
         self.assertFalse(DRIVER.provider_screen_visible(b"Google", "auth-login-google"))
+        self.assertFalse(DRIVER.provider_screen_visible(b"<hierarchy>Google</hierarchy>", "auth-login-google"))
         self.assertTrue(DRIVER.provider_screen_visible(b"<hierarchy>accounts.google.com</hierarchy>",
                                                        "auth-login-google"))
 
