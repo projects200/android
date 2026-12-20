@@ -1,0 +1,7 @@
+{
+  "flows": ["auth-login-google", "auth-login-kakao"],
+  "apiLevel": 34,
+  "fixture": false,
+  "requiredEnvironment": ["MAESTRO_AUTH_GOOGLE_MEMBER_ID", "MAESTRO_AUTH_KAKAO_MEMBER_ID"],
+  "driver": "auth-login"
+}

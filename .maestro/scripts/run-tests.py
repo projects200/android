@@ -51,6 +51,7 @@ REQUIRED_ENVIRONMENT = frozenset({
     "MAESTRO_MATCHING_RIGHT_BOTTOM_LATITUDE", "MAESTRO_MATCHING_RIGHT_BOTTOM_LONGITUDE",
     "MAESTRO_MATCHING_SEARCH_QUERY", "MAESTRO_MATCHING_CATALOG_PLACE_NAME",
     "MAESTRO_MATCHING_ROOM_ID",
+    "MAESTRO_AUTH_GOOGLE_MEMBER_ID", "MAESTRO_AUTH_KAKAO_MEMBER_ID",
 })
 COMMON_FAILURES = {
     "discovery_failed": "discovery",
@@ -410,7 +411,7 @@ def select_suites(name):
             suites.append(builtin_suite(FLOWS["regression"]))
         suites.extend(
             descriptor for feature, descriptor in descriptors.items()
-            if name != "ci" or feature != "chatting"
+            if feature not in {"chatting", "auth-login"} or (name == "all" and feature == "chatting")
         )
         suites.append(builtin_suite(("login-screen",)))
     elif name in FLOWS:
@@ -1569,9 +1570,10 @@ def save_driver_connectivity(device, destination):
         pass
 
 
-def run_maestro(device, flow, output, redactor, timeout, fixture_start_date=None, variables=None):
+def run_maestro(device, flow, output, redactor, timeout, fixture_start_date=None, variables=None,
+                sensitive=False):
     try:
-        _run_maestro(device, flow, output, redactor, timeout, fixture_start_date, variables)
+        _run_maestro(device, flow, output, redactor, timeout, fixture_start_date, variables, sensitive)
     except RunInterrupted:
         raise
     except Exception:
@@ -1584,7 +1586,8 @@ def run_maestro(device, flow, output, redactor, timeout, fixture_start_date=None
         raise
 
 
-def _run_maestro(device, flow, output, redactor, timeout, fixture_start_date=None, variables=None):
+def _run_maestro(device, flow, output, redactor, timeout, fixture_start_date=None, variables=None,
+                 sensitive=False):
     maestro = shutil.which("maestro")
     if not maestro:
         raise RunnerFailure("maestro-unavailable")
@@ -1621,24 +1624,27 @@ def _run_maestro(device, flow, output, redactor, timeout, fixture_start_date=Non
         try:
             code, stdout, stderr = command(argv, env, timeout=timeout)
             if code != 0:
-                save_failure_logcat(device, output / flow, redactor)
-                last_anr = save_failure_anr(device, output / flow)
-                save_failure_classification(last_anr, output / flow)
-                save_failure_anr_events(device, output / flow)
+                if not sensitive:
+                    save_failure_logcat(device, output / flow, redactor)
+                    last_anr = save_failure_anr(device, output / flow)
+                    save_failure_classification(last_anr, output / flow)
+                    save_failure_anr_events(device, output / flow)
                 raise RunnerFailure("maestro-flow-failed")
             maestro_result(report)
         except RunInterrupted:
             raise
         except Exception:
             try:
-                save_driver_failure(raw, output / flow)
+                if not sensitive:
+                    save_driver_failure(raw, output / flow)
             except RunInterrupted:
                 raise
             except Exception:
                 pass
             raise
         finally:
-            save_debug(raw, output / flow, redactor, stdout + b"\n" + stderr)
+            if not sensitive:
+                save_debug(raw, output / flow, redactor, stdout + b"\n" + stderr)
 
 def write_report(output, results):
     suite = ET.Element("testsuite", name="undabang-maestro", tests=str(len(results)),
@@ -1794,7 +1800,9 @@ def run_suite(args):
         suites = select_suites(args.suite)
         selected = selected_flows(suites)
         environment = read_required_environment(suites)
-        credentials = read_credentials() if any(flow != "login-screen" for flow in selected) else None
+        credentials = read_credentials() if any(
+            flow != "login-screen" and not flow.startswith("auth-login-") for flow in selected
+        ) else None
         peer = read_credentials("MAESTRO_PEER_") if "MAESTRO_PEER_AUTH_STATE_JSON" in environment else None
         redactor = Redactor({"primary": credentials, "peer": peer, "feature": environment})
         # 모듈의 import/계약 오류도 장치 초기화나 서버 변경 전에 검출합니다.
@@ -1897,7 +1905,7 @@ def main():
             print("Required emulator API: " + str(api))
             try:
                 read_required_environment(suites)
-                if any(flow != "login-screen" for flow in selected):
+                if any(flow != "login-screen" and not flow.startswith("auth-login-") for flow in selected):
                     read_credentials()
             except RunnerFailure as failure:
                 output = ROOT / "build" / "maestro" / "preflight"

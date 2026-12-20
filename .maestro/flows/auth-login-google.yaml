@@ -1,0 +1,8 @@
+appId: com.project200.undabang
+name: 구글 기존 회원 OAuth 시작
+tags:
+  - auth
+---
+- runFlow: ../subflows/launch-logged-out.yaml
+- tapOn:
+    id: google_login_btn
