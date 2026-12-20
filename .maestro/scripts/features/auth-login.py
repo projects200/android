@@ -8,16 +8,14 @@ import uuid
 from pathlib import Path
 
 
-FLOWS = ("auth-login-google", "auth-login-kakao")
+FLOWS = ("auth-login-google",)
 APP_PACKAGE = "com.project200.undabang"
 BROWSER_PACKAGE = "com.android.chrome"
 PROVIDER_MARKERS = {
     "auth-login-google": (b"Google", b"accounts.google.com"),
-    "auth-login-kakao": (b"Kakao", "카카오".encode("utf-8"), b"accounts.kakao.com"),
 }
 MEMBER_KEYS = {
     "auth-login-google": "MAESTRO_AUTH_GOOGLE_MEMBER_ID",
-    "auth-login-kakao": "MAESTRO_AUTH_KAKAO_MEMBER_ID",
 }
 
 
