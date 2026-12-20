@@ -243,10 +243,11 @@ jobs:
           heap-size: 512M
           disable-animations: true
           pre-emulator-launch-script: df -h "$ANDROID_AVD_HOME"
+          # indirect SwiftShader로 headless runner의 color buffer 오류를 피합니다.
           emulator-options: >-
             -no-window
             -read-only
-            -gpu software
+            -gpu swiftshader_indirect
             -noaudio
             -no-boot-anim
             -no-snapshot-load
