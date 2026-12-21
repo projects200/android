@@ -1,0 +1,9 @@
+appId: com.project200.undabang
+name: 카카오 OAuth 화면 열기
+tags:
+  - auth
+  - external-provider
+---
+- runFlow: ../subflows/launch-logged-out.yaml
+- tapOn:
+    id: kakao_login_btn

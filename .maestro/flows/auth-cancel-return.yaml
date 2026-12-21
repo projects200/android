@@ -1,0 +1,22 @@
+appId: com.project200.undabang
+name: OAuth 취소 후 로그인 상태 확인
+tags:
+  - auth
+---
+- extendedWaitUntil:
+    visible:
+      id: kakao_login_btn
+    timeout: 30000
+- assertVisible:
+    id: google_login_btn
+- assertNotVisible:
+    id: profile_nav_graph
+- stopApp
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: kakao_login_btn
+    timeout: 60000
+- assertVisible:
+    id: google_login_btn
