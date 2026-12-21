@@ -20,10 +20,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.project200.presentation.compose.components.button.PrimaryButton
@@ -35,6 +39,7 @@ import com.project200.presentation.compose.theme.subtext14
 import com.project200.undabang.feature.auth.R
 import com.project200.undabang.presentation.R as PresentationR
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun TermsScreen(
     serviceChecked: Boolean,
@@ -48,7 +53,7 @@ fun TermsScreen(
     modifier: Modifier = Modifier,
 ) {
     UndabangScaffold(
-        modifier = modifier,
+        modifier = modifier.semantics { testTagsAsResourceId = true },
         bottomBar = {
             Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                 TermsRow(
@@ -68,7 +73,10 @@ fun TermsScreen(
                 PrimaryButton(
                     text = stringResource(PresentationR.string.confirm),
                     onClick = onNextClick,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("terms_continue"),
                     enabled = isAllRequiredChecked,
                 )
                 Spacer(Modifier.height(32.dp))

@@ -1,0 +1,15 @@
+appId: com.project200.undabang
+name: 신규 회원 OAuth 후 가입 경로
+tags:
+  - auth
+---
+- extendedWaitUntil:
+    visible: "(?s)회원가입을 위해.*"
+    timeout: 300000
+- assertVisible:
+    id: register_nickname
+- assertVisible:
+    id: register_birth
+- assertVisible:
+    id: register_complete
+    enabled: false
