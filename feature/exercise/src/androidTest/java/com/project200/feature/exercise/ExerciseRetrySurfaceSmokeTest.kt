@@ -379,6 +379,10 @@ class ExerciseRetrySurfaceSmokeTest {
         repeat(2) {
             compose.onNodeWithTag("exercise_remote_discard").assertIsDisplayed().assertIsEnabled().performClick()
             compose.onNodeWithTag("exercise_remote_discard_confirm").assertIsDisplayed()
+            device.awaitVisibleResourceIds(
+                "exercise_remote_discard_cancel",
+                "exercise_remote_discard_confirm",
+            )
             compose.runOnIdle { assertEquals(0, discards) }
             compose.onNodeWithTag("exercise_remote_discard_cancel").performClick()
             compose.onNodeWithTag("exercise_remote_discard_confirm").assertDoesNotExist()

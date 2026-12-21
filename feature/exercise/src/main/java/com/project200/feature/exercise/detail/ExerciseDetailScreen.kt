@@ -109,6 +109,7 @@ fun ExerciseDetailScreen(
             },
             onCancel = { confirmDiscard = null },
             onDismiss = { confirmDiscard = null },
+            modifier = Modifier.semantics { testTagsAsResourceId = true },
             confirmButtonModifier = Modifier.testTag("exercise_remote_discard_confirm"),
             cancelButtonModifier = Modifier.testTag("exercise_remote_discard_cancel"),
             messageStyle = MaterialTheme.typography.contentRegular,

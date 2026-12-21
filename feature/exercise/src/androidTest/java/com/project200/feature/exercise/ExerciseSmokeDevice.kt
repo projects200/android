@@ -7,6 +7,7 @@ import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.rules.TestRule
 import org.junit.runner.Description
@@ -46,6 +47,43 @@ internal class ExerciseSmokeDevice {
                 }
             }
         }
+
+    fun awaitVisibleResourceIds(
+        firstId: String,
+        secondId: String,
+    ) {
+        var foundFirst = false
+        var foundSecond = false
+
+        // API 32 이하에서는 순회에서 얻은 각 노드를 재사용 풀로 반환합니다
+        @Suppress("DEPRECATION")
+        fun hasBothVisibleIds(node: AccessibilityNodeInfo): Boolean {
+            try {
+                if (node.isVisibleToUser) {
+                    when (node.viewIdResourceName) {
+                        firstId -> foundFirst = true
+                        secondId -> foundSecond = true
+                    }
+                    if (foundFirst && foundSecond) return true
+                }
+                for (index in 0 until node.childCount) {
+                    val child = node.getChild(index) ?: continue
+                    if (hasBothVisibleIds(child)) return true
+                }
+                return false
+            } finally {
+                node.recycle()
+            }
+        }
+
+        val automation = instrumentation.uiAutomation
+        awaitReady("visible resource IDs '$firstId' and '$secondId' in the active window") {
+            val root = automation.rootInActiveWindow ?: return@awaitReady false
+            foundFirst = false
+            foundSecond = false
+            hasBothVisibleIds(root)
+        }
+    }
 
     private fun awaitReady(
         condition: String,
