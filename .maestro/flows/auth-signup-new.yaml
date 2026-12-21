@@ -4,7 +4,7 @@ tags:
   - auth
 ---
 - extendedWaitUntil:
-    visible: "회원가입을 위해"
+    visible: "(?s)회원가입을 위해.*"
     timeout: 300000
 - assertVisible:
     id: register_nickname

@@ -1,7 +1,6 @@
 """Run one-shot DEV signup, then prove the account takes the existing-member route."""
 
 import importlib.util
-import json
 from pathlib import Path
 import time
 
@@ -15,20 +14,11 @@ LOGIN_SPEC.loader.exec_module(LOGIN)
 
 def export_member(device):
     try:
-        device.bootstrap("export")
-        payload = device.require("shell", "-T", "run-as", LOGIN.APP_PACKAGE, "cat", "files/maestro-session.json")
-        if len(payload) > 1048576:
-            raise RuntimeError("signup-export-invalid")
-        session = json.loads(payload)
-        if (not isinstance(session, dict) or not isinstance(session.get("authState"), dict)
-                or not session["authState"] or not isinstance(session.get("memberId"), str)
-                or not session["memberId"]):
-            raise RuntimeError("signup-export-invalid")
-        return session["memberId"]
-    except (TypeError, ValueError):
-        raise RuntimeError("signup-export-invalid") from None
-    finally:
-        device.remove_private(include_session=True)
+        return LOGIN.export_member(device)
+    except RuntimeError as failure:
+        if str(failure) == "auth-export-invalid":
+            raise RuntimeError("signup-export-invalid") from None
+        raise
 
 
 def start_oauth(core, args, device, folder, provider, verify_provider=True):
@@ -54,8 +44,8 @@ def run_one(core, args, device, provider):
         core.run_maestro(device, "auth-signup-new", folder, core.Redactor({}),
                          args.flow_timeout, sensitive=True)
         print("auth-signup: enter the dedicated DEV profile and submit the signup form in the emulator")
-        core.run_maestro(device, "auth-login-main", folder, core.Redactor({}),
-                         args.flow_timeout, sensitive=True)
+        core.run_maestro(device, "auth-signup-main", folder, core.Redactor({}),
+                         max(args.flow_timeout, 300), sensitive=True)
         new_member = export_member(device)
         start_oauth(core, args, device, folder, provider, verify_provider=False)
         core.run_maestro(device, "auth-login-main", folder, core.Redactor({}),
