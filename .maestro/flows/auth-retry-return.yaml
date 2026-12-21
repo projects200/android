@@ -1,0 +1,13 @@
+appId: com.project200.undabang
+name: 인증 거부 후 재시도
+tags:
+  - auth
+---
+- extendedWaitUntil:
+    visible:
+      id: google_login_btn
+    timeout: 30000
+- assertNotVisible:
+    id: profile_nav_graph
+- tapOn:
+    id: google_login_btn
