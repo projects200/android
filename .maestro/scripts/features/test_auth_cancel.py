@@ -56,6 +56,18 @@ class AuthCancelTests(unittest.TestCase):
         self.assertNotIn(mock.call("shell", "input", "keyevent", "KEYCODE_BACK"), device.require.call_args_list)
         self.assertEqual(device.clear.call_count, 2)
 
+    def test_apk_is_installed_after_emulator_validation(self):
+        core = mock.Mock()
+        core.RunInterrupted = type("RunInterrupted", (Exception,), {})
+        core.RunnerFailure = type("RunnerFailure", (Exception,), {})
+        device = core.Device.return_value
+        device.require.return_value = b"1"
+        args = SimpleNamespace(device="emulator", configure_emulator=False, apk="test.apk")
+        with mock.patch.object(auth_cancel, "run_one", return_value=("flow", 0, [])):
+            auth_cancel.run_suite(args, core)
+        device.install.assert_called_once_with(Path("test.apk").resolve())
+        device.verify_setup.assert_called_once()
+
     def test_suite_is_independent_and_does_not_need_bootstrap_credentials(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
