@@ -1,0 +1,9 @@
+appId: com.project200.undabang
+name: 구글 OAuth 실패 검증 시작
+tags:
+  - auth
+  - external-provider
+---
+- runFlow: ../subflows/launch-logged-out.yaml
+- tapOn:
+    id: google_login_btn

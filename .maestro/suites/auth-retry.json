@@ -1,0 +1,7 @@
+{
+  "flows": ["auth-retry-google"],
+  "apiLevel": 34,
+  "fixture": false,
+  "requiredEnvironment": [],
+  "driver": "auth-retry"
+}

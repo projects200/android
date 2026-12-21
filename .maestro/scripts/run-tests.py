@@ -36,7 +36,7 @@ FLOWS = {
     "all": ("smoke-tabs", "exercise-form-entry", "exercise-crud", "login-screen"),
     "login": ("login-screen",),
 }
-UNAUTHENTICATED_FLOWS = frozenset(("login-screen", "auth-cancel-kakao", "auth-cancel-google"))
+UNAUTHENTICATED_FLOWS = frozenset(("login-screen", "auth-cancel-kakao", "auth-cancel-google", "auth-retry-google"))
 TOOL_ENV_KEYS = (
     "PATH", "HOME", "USER", "LOGNAME", "JAVA_HOME", "ANDROID_HOME",
     "ANDROID_SDK_ROOT", "ANDROID_ADB_SERVER_PORT", "ADB_SERVER_SOCKET",
@@ -411,7 +411,7 @@ def select_suites(name):
             suites.append(builtin_suite(FLOWS["regression"]))
         suites.extend(
             descriptor for feature, descriptor in descriptors.items()
-            if name != "ci" or feature not in {"chatting", "auth-cancel"}
+            if name != "ci" or feature not in {"chatting", "auth-cancel", "auth-retry"}
         )
         suites.append(builtin_suite(("login-screen",)))
     elif name in FLOWS:
