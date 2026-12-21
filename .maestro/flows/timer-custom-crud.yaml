@@ -133,6 +133,7 @@ tags:
 - tapOn:
     id: custom_timer_menu_btn
 - tapOn: "삭제하기"
+- assertVisible: "정말 타이머를 삭제할까요[?]"
 - tapOn: "확인"
 - extendedWaitUntil:
     visible: "심플 타이머"

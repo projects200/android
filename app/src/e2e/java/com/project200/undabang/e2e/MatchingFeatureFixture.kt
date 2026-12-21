@@ -9,10 +9,17 @@ import com.project200.data.dto.BaseResponse
 import com.project200.data.dto.GetExercisePlaceDTO
 import com.project200.data.dto.PlaceDocument
 import com.project200.feature.matching.MatchingFixtureEvidence
+import com.squareup.moshi.JsonDataException
+import com.squareup.moshi.JsonEncodingException
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
+import retrofit2.HttpException
+import java.io.EOFException
 import java.io.File
+import java.io.IOException
+import java.net.SocketTimeoutException
 import javax.inject.Inject
 
 internal class MatchingFeatureFixture
@@ -37,10 +44,9 @@ internal class MatchingFeatureFixture
             val bottom = coordinate(input, "MAESTRO_MATCHING_RIGHT_BOTTOM_LATITUDE", -90.0, 90.0)
             val right = coordinate(input, "MAESTRO_MATCHING_RIGHT_BOTTOM_LONGITUDE", -180.0, 180.0)
             if (top <= bottom || left >= right) fail("matching_invalid_bounds")
-            val peer =
-                read(api.getMatchingMembers(top, left, bottom, right)).singleOrNull { it.memberId == peerId }
-                    ?: fail("matching_peer_unavailable")
-            val profile = read(api.getMatchingProfile(peerId))
+            val members = read(prepareLookup(PrepareStep.MEMBERS) { api.getMatchingMembers(top, left, bottom, right) })
+            val peer = members.singleOrNull { it.memberId == peerId } ?: fail("matching_peer_unavailable")
+            val profile = read(prepareLookup(PrepareStep.PROFILE) { api.getMatchingProfile(peerId) })
             if (profile.nickname.isBlank() || peer.nickname != profile.nickname) fail("matching_peer_identity_changed")
             // 서버가 돌려준 지정 회원의 실제 장소만 사용하며, 최소 ID를 고르는 순서는 고정합니다.
             val location =
@@ -55,14 +61,14 @@ internal class MatchingFeatureFixture
             // 권한 거부 검색은 실제 앱 기본 위치에서 실행하므로 같은 결과가 그 위치에서도 유효해야 합니다.
             val deniedPlace = catalogPlace(query, catalogName, 37.5666805, 126.9784147)
             if (place != deniedPlace) fail("matching_catalog_result_changed")
-            val places = read(api.getExercisePlaces())
+            val places = read(prepareLookup(PrepareStep.PLACES) { api.getExercisePlaces() })
             if (places.size >= 10 || places.any { it.id <= 0 } || places.map { it.id }.toSet().size != places.size) {
                 fail("matching_place_capacity_or_identity_invalid")
             }
             val roomId =
                 required(input, "MAESTRO_MATCHING_ROOM_ID").toLongOrNull()
                     ?.takeIf { it > 0 } ?: fail("matching_room_invalid")
-            val rooms = read(api.getChattingRooms())
+            val rooms = read(prepareLookup(PrepareStep.ROOMS) { api.getChattingRooms() })
             val peerRooms = rooms.filter { it.otherMemberId == peerId }
             if (peerRooms.size != 1 || peerRooms.single().chatRoomId != roomId ||
                 rooms.any { it.chatRoomId <= 0 } || rooms.map { it.chatRoomId }.toSet().size != rooms.size
@@ -224,9 +230,8 @@ internal class MatchingFeatureFixture
             latitude: Double,
             longitude: Double,
         ): PlaceDocument {
-            val place =
-                catalog.searchPlacesByKeyword(query, latitude, longitude).documents.singleOrNull { it.placeName == name }
-                    ?: fail("matching_catalog_result_unavailable")
+            val response = prepareLookup(PrepareStep.CATALOG) { catalog.searchPlacesByKeyword(query, latitude, longitude) }
+            val place = response.documents.singleOrNull { it.placeName == name } ?: fail("matching_catalog_result_unavailable")
             val lat = place.latitude.toDoubleOrNull()
             val lon = place.longitude.toDoubleOrNull()
             if (lat == null || lon == null || !lat.isFinite() || !lon.isFinite() ||
@@ -311,6 +316,37 @@ internal class MatchingFeatureFixture
         ): Double =
             required(input, key).toDoubleOrNull()
                 ?.takeIf { it.isFinite() && it in min..max } ?: fail("matching_invalid_bounds")
+
+        // 조회 예외만 고정 코드로 바꾸고 응답 검증은 호출자가 수행합니다.
+        private inline fun <T> prepareLookup(
+            step: PrepareStep,
+            call: () -> T,
+        ): T =
+            try {
+                call()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: MaestroSetupFailure) {
+                throw failure
+            } catch (exception: Exception) {
+                val kind =
+                    when (exception) {
+                        is HttpException -> exception.code().takeIf { it in 100..599 }?.let { "http_$it" } ?: "unexpected"
+                        is JsonDataException, is JsonEncodingException, is EOFException -> "parse_error"
+                        is SocketTimeoutException -> "network_timeout"
+                        is IOException -> "network_error"
+                        else -> "unexpected"
+                    }
+                fail("matching_${step.code}_$kind")
+            }
+
+        private enum class PrepareStep(val code: String) {
+            MEMBERS("members"),
+            PROFILE("profile"),
+            CATALOG("catalog"),
+            PLACES("places"),
+            ROOMS("rooms"),
+        }
 
         private fun <T> read(response: BaseResponse<T>): T =
             response.data.takeIf { response.succeed }

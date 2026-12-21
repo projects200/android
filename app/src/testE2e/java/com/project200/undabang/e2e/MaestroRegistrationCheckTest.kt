@@ -106,7 +106,7 @@ class MaestroRegistrationCheckTest {
         runTest {
             coEvery { api.getIsRegistered() } returns success("other-member")
 
-            assertSafeFailure("registration_unknown") { check.requireRegistered() }
+            assertSafeFailure("registration_confirmation_required") { check.requireRegistered() }
 
             assertBlockedIdentity()
             assertThat(preferences.getPendingLogin()?.targetMemberId).isEqualTo("other-member")
@@ -123,7 +123,7 @@ class MaestroRegistrationCheckTest {
             preferences.clearMemberId()
             coEvery { api.getIsRegistered() } returns success(MEMBER)
 
-            assertSafeFailure("registration_unknown") { check.requireRegistered() }
+            assertSafeFailure("registration_confirmation_required") { check.requireRegistered() }
 
             assertBlockedIdentity(null)
             assertThat(preferences.getPendingLogin()?.targetMemberId).isEqualTo(MEMBER)
@@ -141,7 +141,7 @@ class MaestroRegistrationCheckTest {
             for (state in listOf(AuthState(), authorizedState(""), authorizedState(" "))) {
                 every { stateManager.getCurrent() } returns state
 
-                assertSafeFailure("registration_unknown") { check.requireRegistered() }
+                assertSafeFailure("registration_lookup_not_started") { check.requireRegistered() }
 
                 assertBlockedIdentity()
                 assertThat(preferences.getPendingLogin()?.subject).isNull()
@@ -150,6 +150,46 @@ class MaestroRegistrationCheckTest {
             coVerify(exactly = 0) { api.getIsRegistered() }
             coVerify(exactly = 0) { cleaner.clearAll() }
             coVerify(exactly = 0) { cleaner.clearForAccountAdoption(any(), any(), any()) }
+        }
+
+    @Test
+    fun `등록 조회 중 인증 subject가 바뀌면 조회 후 미확정으로 기존 데이터와 대기 경계를 보존한다`() =
+        runTest {
+            coEvery { api.getIsRegistered() } coAnswers {
+                every { stateManager.getCurrent() } returns authorizedState("other-subject")
+                success("other-member")
+            }
+
+            assertSafeFailure("registration_indeterminate") { check.requireRegistered() }
+
+            assertBlockedIdentity()
+            assertThat(preferences.getPendingLogin()?.subject).isEqualTo(SUBJECT)
+            assertThat(preferences.getPendingLogin()?.targetMemberId).isNull()
+            assertThat(preferences.getPendingLogin()?.confirmationId).isNull()
+            assertThat(pending).containsExactly("pending-create", "pending-update", "pending-delete")
+            coVerify(exactly = 0) { cleaner.clearAll() }
+            coVerify(exactly = 0) { cleaner.clearForAccountAdoption(any(), any(), any()) }
+            coVerify(exactly = 1) { api.getIsRegistered() }
+        }
+
+    @Test
+    fun `등록 조회 중 대기 상태가 사라지면 기존 회원을 바꾸거나 대기 상태를 되살리지 않는다`() =
+        runTest {
+            coEvery { api.getIsRegistered() } coAnswers {
+                preferences.completePendingLogin()
+                success("other-member")
+            }
+
+            assertSafeFailure("registration_indeterminate") { check.requireRegistered() }
+
+            assertThat(preferences.getMemberId()).isEqualTo(MEMBER)
+            assertThat(preferences.getRetainedMemberId()).isEqualTo(MEMBER)
+            assertThat(preferences.getMemberSubject()).isEqualTo(SUBJECT)
+            assertThat(preferences.getPendingLogin()).isNull()
+            assertThat(pending).containsExactly("pending-create", "pending-update", "pending-delete")
+            coVerify(exactly = 0) { cleaner.clearAll() }
+            coVerify(exactly = 0) { cleaner.clearForAccountAdoption(any(), any(), any()) }
+            coVerify(exactly = 1) { api.getIsRegistered() }
         }
 
     @Test
@@ -257,6 +297,9 @@ class MaestroRegistrationCheckTest {
         runTest {
             coEvery { api.getIsRegistered() } throws IOException(SECRET)
             assertSafeFailure("registration_network_error") { check.requireRegistered() }
+            every { stateManager.getCurrent() } returns AuthState()
+            assertSafeFailure("registration_lookup_not_started") { check.requireRegistered() }
+            every { stateManager.getCurrent() } returns authorizedState()
             coEvery { api.getIsRegistered() } returns BaseResponse(false, "USER_ID_HEADER_MISSING", SECRET)
             assertSafeFailure("registration_user_id_header_missing") { check.requireRegistered() }
             coEvery { api.getIsRegistered() } returns success(MEMBER)

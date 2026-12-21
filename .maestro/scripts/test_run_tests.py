@@ -216,7 +216,10 @@ class SessionTransportTests(unittest.TestCase):
         self.transport.session = json.dumps(SESSION_DATA, ensure_ascii=False).encode("utf-8")
 
     def test_feature_metadata_uses_private_stdin_and_returns_safe_variables(self):
-        self.transport.result = b'{"status":"ready","variables":{"E2E_MARKER":"run-owned"}}'
+        self.transport.result = json.dumps({
+            "status": "ready", "variables": {"E2E_MARKER": "run-owned"},
+            "reason": "matching_members_http_401", "cleanupFailures": ["private_file_failed"],
+        }).encode("utf-8")
         parameters = {"MAESTRO_PEER_MEMBER_ID": "synthetic-peer"}
         result = self.device.bootstrap(
             "prepare", CREDENTIALS, feature="matching", flow="matching-map",
@@ -622,6 +625,152 @@ class SessionTransportTests(unittest.TestCase):
             self.assertIn(code, failure.get("message"))
         self.assertNotIn(SYNTHETIC_SECRET, (self.host / "report.xml").read_text())
 
+    def test_refresh_prepare_and_cleanup_categories_independently_reach_report(self):
+        self.transport.pending_sleeps = 0
+        self.device.clear = mock.Mock()
+        cases = (
+            ("refresh_token_missing", "refresh-token-missing"),
+            ("refresh_configuration_missing", "refresh-configuration-missing"),
+            ("refresh_invalid_grant", "refresh-invalid-grant"),
+            ("refresh_invalid_client", "refresh-invalid-client"),
+            ("refresh_unauthorized_client", "refresh-unauthorized-client"),
+            ("refresh_network_error", "refresh-network"),
+            ("refresh_server_error", "refresh-server"),
+            ("refresh_response_invalid", "refresh-response-invalid"),
+            ("refresh_state_invalid", "refresh-state-invalid"),
+            ("refresh_failed", "refresh"),
+        )
+        for (prepare_reason, prepare_suffix), (cleanup_reason, cleanup_suffix) in zip(
+            cases, cases[1:] + cases[:1],
+        ):
+            with self.subTest(prepare=prepare_reason, cleanup=cleanup_reason):
+                self.device.clear.reset_mock()
+
+                def publish():
+                    operation = json.loads(self.transport.request_bytes)["operation"]
+                    self.transport.result = json.dumps({
+                        "status": "failed",
+                        "reason": prepare_reason if operation == "prepare" else cleanup_reason,
+                        "cleanupFailures": ["private_file_failed", "local_session_clear_failed"],
+                        "token": SYNTHETIC_SECRET, "memberId": CREDENTIALS["memberId"],
+                        "errorDescription": SYNTHETIC_SECRET, "errorUri": SYNTHETIC_SECRET,
+                        "cause": SYNTHETIC_SECRET,
+                    }).encode("utf-8")
+                    self.transport.publish()
+
+                self.transport.on_publish = publish
+                published = io.StringIO()
+                with mock.patch.object(runner, "run_maestro") as run_maestro:
+                    with contextlib.redirect_stdout(published), contextlib.redirect_stderr(published):
+                        result, safe = runner.run_ordinary_flow(
+                            SimpleNamespace(flow_timeout=10), self.device,
+                            {"name": "offline", "fixture": True}, "offline-exercise-create",
+                            self.host, runner.Redactor(CREDENTIALS), CREDENTIALS, {}, None,
+                        )
+                self.assertFalse(safe)
+                self.device.clear.assert_called_once_with()
+                run_maestro.assert_not_called()
+                expected = [
+                    "bootstrap-prepare-failed-" + prepare_suffix,
+                    "bootstrap-prepare-secondary-private-file",
+                    "bootstrap-prepare-secondary-local-session-clear",
+                    "fixture-cleanup-failed",
+                    "bootstrap-cleanup-failed-" + cleanup_suffix,
+                    "bootstrap-cleanup-secondary-private-file",
+                    "bootstrap-cleanup-secondary-local-session-clear",
+                    "private-state-preserved-for-recovery",
+                ]
+                self.assertEqual(result[2], expected)
+                self.assertEqual((self.transport.root / runner.RESULT).read_bytes(), self.transport.result)
+                runner.write_report(self.host, [result])
+                report = (self.host / "report.xml").read_text(encoding="utf-8")
+                failure = runner.ET.fromstring(report).find("testcase/failure")
+                self.assertEqual(failure.get("message"), "; ".join(expected))
+                self.assertEqual(failure.text, "; ".join(expected))
+                self.assertNotIn(SYNTHETIC_SECRET, report)
+                self.assertNotIn(CREDENTIALS["memberId"], report)
+                self.assertEqual(published.getvalue(), "")
+
+    def test_refresh_unknown_malformed_and_nonfailed_reasons_stay_generic_in_report(self):
+        self.transport.pending_sleeps = 0
+        reasons = (
+            "refresh_unknown_error-" + SYNTHETIC_SECRET,
+            SYNTHETIC_SECRET,
+            "refresh_invalid_grant-" + SYNTHETIC_SECRET,
+            "refresh_network_error\n" + SYNTHETIC_SECRET,
+            "refresh_server_error\n", " refresh_state_invalid", "REFRESH_INVALID_CLIENT",
+            {"code": "refresh_invalid_grant", "private": SYNTHETIC_SECRET},
+            ["refresh_response_invalid", SYNTHETIC_SECRET],
+            None, 7, True,
+        )
+        for operation, wrong_status in (("prepare", "cleaned"), ("cleanup", "ready")):
+            cases = (
+                *(("failed", reason) for reason in reasons),
+                (wrong_status, "refresh_invalid_grant"),
+                ("unknown", "refresh_network_error"),
+                (None, "refresh_state_invalid"),
+            )
+            for index, (status, reason) in enumerate(cases):
+                with self.subTest(operation=operation, case=index):
+                    payload = json.dumps({
+                        "status": status, "reason": reason,
+                        "token": SYNTHETIC_SECRET, "memberId": CREDENTIALS["memberId"],
+                        "message": SYNTHETIC_SECRET, "errorUri": SYNTHETIC_SECRET,
+                    }).encode("utf-8")
+                    self.transport.result = payload
+                    published = io.StringIO()
+                    with contextlib.redirect_stdout(published), contextlib.redirect_stderr(published):
+                        with self.assertRaises(runner.BootstrapFailure) as caught:
+                            self.device.bootstrap(operation, CREDENTIALS)
+                    expected = ["bootstrap-" + operation + "-failed"]
+                    self.assertEqual(runner.failure_codes(caught.exception), expected)
+                    if operation == "cleanup":
+                        self.assertEqual(runner.safe_cleanup_failure_codes(caught.exception), expected)
+                    self.assertNotIn(SYNTHETIC_SECRET, str(caught.exception.__dict__))
+                    self.assertEqual((self.transport.root / runner.RESULT).read_bytes(), payload)
+                    runner.write_report(self.host, [("smoke-tabs", 0, runner.failure_codes(caught.exception))])
+                    report = (self.host / "report.xml").read_text(encoding="utf-8")
+                    failure = runner.ET.fromstring(report).find("testcase/failure")
+                    self.assertEqual(failure.get("message"), expected[0])
+                    self.assertEqual(failure.text, expected[0])
+                    self.assertNotIn(SYNTHETIC_SECRET, report)
+                    self.assertNotIn(CREDENTIALS["memberId"], report)
+                    self.assertEqual(published.getvalue(), "")
+
+    def test_refresh_cleanup_failure_preserves_original_maestro_error_in_report(self):
+        self.transport.pending_sleeps = 0
+        self.device.clear = mock.Mock()
+
+        def publish():
+            operation = json.loads(self.transport.request_bytes)["operation"]
+            self.transport.result = json.dumps({
+                "status": "ready" if operation == "prepare" else "failed",
+                "reason": "refresh_invalid_grant" if operation == "prepare" else "refresh_network_error",
+                "message": SYNTHETIC_SECRET, "memberId": CREDENTIALS["memberId"],
+            }).encode("utf-8")
+            self.transport.publish()
+
+        self.transport.on_publish = publish
+        with mock.patch.object(runner, "run_maestro", side_effect=runner.RunnerFailure("maestro-flow-failed")):
+            result, safe = runner.run_ordinary_flow(
+                SimpleNamespace(flow_timeout=10), self.device, {"name": None, "fixture": False},
+                "smoke-tabs", self.host, runner.Redactor(CREDENTIALS), CREDENTIALS, {}, None,
+            )
+        expected = [
+            "maestro-flow-failed", "fixture-cleanup-failed",
+            "bootstrap-cleanup-failed-refresh-network", "private-state-preserved-for-recovery",
+        ]
+        self.assertFalse(safe)
+        self.device.clear.assert_called_once_with()
+        self.assertEqual(result[2], expected)
+        runner.write_report(self.host, [result])
+        report = (self.host / "report.xml").read_text(encoding="utf-8")
+        failure = runner.ET.fromstring(report).find("testcase/failure")
+        self.assertEqual(failure.get("message"), "; ".join(expected))
+        self.assertEqual(failure.text, "; ".join(expected))
+        self.assertNotIn(SYNTHETIC_SECRET, report)
+        self.assertNotIn(CREDENTIALS["memberId"], report)
+
     def test_feature_cleanup_details_reach_report_with_initial_failure_and_private_evidence(self):
         self.transport.pending_sleeps = 0
         self.device.clear = mock.Mock()
@@ -673,6 +822,79 @@ class SessionTransportTests(unittest.TestCase):
                 self.assertNotIn(CREDENTIALS["memberId"], report)
         self.assert_no_credential_arguments()
 
+    def test_matching_prepare_and_cleanup_failures_preserve_private_state_and_stop_suite(self):
+        self.transport.pending_sleeps = 0
+        self.device.clear = mock.Mock()
+        self.device.verify_runtime_health = mock.Mock()
+        self.device.verify_locale = mock.Mock()
+        flows = ["matching-place-crud", "matching-place-validation"]
+        suite = {"name": "matching", "fixture": True, "driver": None, "flows": flows,
+                 "requiredEnvironment": []}
+        hooks = SimpleNamespace(collect_diagnostics=mock.Mock(side_effect=ValueError(SYNTHETIC_SECRET)))
+        recovery = json.dumps({"private": SYNTHETIC_SECRET}).encode("utf-8")
+        snapshot = "files/maestro-matching-state.json"
+        cases = (
+            ("matching_members_network_timeout", "matching-members-network-timeout",
+             "registration_confirmation_required", "registration-confirmation-required"),
+            ("setup_feature_prepare_failed", "setup-feature-prepare",
+             "setup_feature_cleanup_failed", "setup-feature-cleanup"),
+        )
+        for prepare_reason, prepare_suffix, cleanup_reason, cleanup_suffix in cases:
+            with self.subTest(prepare=prepare_reason, cleanup=cleanup_reason):
+                self.device.clear.reset_mock()
+
+                def publish():
+                    operation = json.loads(self.transport.request_bytes)["operation"]
+                    if operation == "prepare":
+                        publish_file(self.transport.root, runner.RECOVERY, recovery)
+                        publish_file(self.transport.root, snapshot, recovery)
+                    self.transport.result = json.dumps({
+                        "status": "failed",
+                        "reason": prepare_reason if operation == "prepare" else cleanup_reason,
+                        "cleanupFailures": ["private_file_failed", SYNTHETIC_SECRET, "local_session_clear_failed"],
+                        "message": SYNTHETIC_SECRET, "memberId": CREDENTIALS["memberId"],
+                    }).encode("utf-8")
+                    self.transport.publish()
+
+                self.transport.on_publish = publish
+                args = SimpleNamespace(suite="matching", device="transport-test", configure_emulator=False,
+                                       apk=None, flow_timeout=10)
+                published = io.StringIO()
+                with (
+                    mock.patch.object(runner, "ROOT", self.host / prepare_suffix),
+                    mock.patch.object(runner, "select_suites", return_value=[suite]),
+                    mock.patch.object(runner, "read_credentials", return_value=CREDENTIALS),
+                    mock.patch.object(runner, "load_feature_module", return_value=hooks),
+                    mock.patch.object(runner, "Device", return_value=self.device),
+                    mock.patch.object(runner, "run_maestro") as run_maestro,
+                    contextlib.redirect_stdout(published),
+                    contextlib.redirect_stderr(published),
+                ):
+                    self.assertEqual(runner.run_suite(args), 1)
+
+                self.device.clear.assert_called_once_with()
+                run_maestro.assert_not_called()
+                self.assertEqual((self.transport.root / runner.RECOVERY).read_bytes(), recovery)
+                self.assertEqual((self.transport.root / snapshot).read_bytes(), recovery)
+                self.assertEqual((self.transport.root / runner.RESULT).read_bytes(), self.transport.result)
+                expected = "; ".join((
+                    "bootstrap-prepare-failed-" + prepare_suffix,
+                    "bootstrap-prepare-secondary-private-file",
+                    "bootstrap-prepare-secondary-local-session-clear", "feature-diagnostics-failed",
+                    "fixture-cleanup-failed", "bootstrap-cleanup-failed-" + cleanup_suffix,
+                    "bootstrap-cleanup-secondary-private-file",
+                    "bootstrap-cleanup-secondary-local-session-clear", "private-state-preserved-for-recovery",
+                ))
+                report = (args.output / "report.xml").read_text(encoding="utf-8")
+                failures = runner.ET.fromstring(report).findall("testcase/failure")
+                not_executed = "not-executed-after-unsafe-cleanup-or-interruption"
+                self.assertEqual([failure.text for failure in failures], [expected, not_executed])
+                self.assertEqual([failure.get("message") for failure in failures], [expected, not_executed])
+                self.assertIn(flows[0] + ": FAILED (" + expected + ")", published.getvalue())
+                for public in (report, published.getvalue()):
+                    self.assertNotIn(SYNTHETIC_SECRET, public)
+                    self.assertNotIn(CREDENTIALS["memberId"], public)
+
     def test_common_prepare_failure_reasons_use_fixed_codes(self):
         self.transport.pending_sleeps = 0
         cases = (
@@ -682,6 +904,16 @@ class SessionTransportTests(unittest.TestCase):
             ("fixture_read_failed", "bootstrap-prepare-failed-fixture-read"),
             ("fixture_delete_failed", "bootstrap-prepare-failed-fixture-delete"),
             ("setup_failed", "bootstrap-prepare-failed-setup"),
+            ("setup_session_failed", "bootstrap-prepare-failed-setup-session"),
+            ("setup_recovery_failed", "bootstrap-prepare-failed-setup-recovery"),
+            ("setup_fixture_clean_failed", "bootstrap-prepare-failed-setup-fixture-clean"),
+            ("setup_feature_prepare_failed", "bootstrap-prepare-failed-setup-feature-prepare"),
+            ("setup_feature_cleanup_failed", "bootstrap-prepare-failed-setup-feature-cleanup"),
+            ("setup_result_failed", "bootstrap-prepare-failed-setup-result"),
+            ("registration_lookup_not_started", "bootstrap-prepare-failed-registration-lookup-not-started"),
+            ("registration_confirmation_required", "bootstrap-prepare-failed-registration-confirmation-required"),
+            ("registration_indeterminate", "bootstrap-prepare-failed-registration-indeterminate"),
+            ("registration_cancelled", "bootstrap-prepare-failed-registration-cancelled"),
         )
         for reason, expected in cases:
             with self.subTest(reason=reason):
@@ -807,6 +1039,7 @@ class SessionTransportTests(unittest.TestCase):
             "registration_http_401-" + SYNTHETIC_SECRET,
             "registration_unregistered\n" + SYNTHETIC_SECRET,
             "registration_authentication_failed-" + SYNTHETIC_SECRET,
+            "registration_lookup_not_started\n", "registration_confirmation_required_typo",
             "registration_arbitrary_server_code", SYNTHETIC_SECRET,
             {"reason": "registration_http_401", "private": SYNTHETIC_SECRET},
             ["registration_parse_error", SYNTHETIC_SECRET], None, 401, True,
@@ -835,7 +1068,7 @@ class SessionTransportTests(unittest.TestCase):
     def test_registration_reason_requires_failed_status(self):
         self.transport.pending_sleeps = 0
         for status in ("exported", None, "unknown"):
-            for reason in ("registration_http_401", "registration_parse_error"):
+            for reason in ("registration_http_401", "registration_parse_error", "registration_indeterminate"):
                 with self.subTest(status=status, reason=reason):
                     self.transport.result = json.dumps({
                         "status": status, "reason": reason, "private": SYNTHETIC_SECRET,
@@ -851,6 +1084,13 @@ class SessionTransportTests(unittest.TestCase):
             ("matching_peer_unavailable", "bootstrap-prepare-failed-matching-peer-unavailable"),
             ("matching_existing_peer_room_required", "bootstrap-prepare-failed-matching-existing-peer-room-required"),
             ("matching_api_read_failed", "bootstrap-prepare-failed-matching-api-read-failed"),
+            ("matching_members_http_100", "bootstrap-prepare-failed-matching-members-http-100"),
+            ("matching_members_http_401", "bootstrap-prepare-failed-matching-members-http-401"),
+            ("matching_profile_http_599", "bootstrap-prepare-failed-matching-profile-http-599"),
+            ("matching_profile_network_timeout", "bootstrap-prepare-failed-matching-profile-network-timeout"),
+            ("matching_catalog_network_error", "bootstrap-prepare-failed-matching-catalog-network-error"),
+            ("matching_places_parse_error", "bootstrap-prepare-failed-matching-places-parse-error"),
+            ("matching_rooms_unexpected", "bootstrap-prepare-failed-matching-rooms-unexpected"),
         )
         for reason, expected in cases:
             with self.subTest(reason=reason):
@@ -906,12 +1146,43 @@ class SessionTransportTests(unittest.TestCase):
                 self.assertEqual(self.clock.sleeps, [])
         self.assert_no_credential_arguments()
 
+    def test_matching_lookup_failure_requires_matching_prepare_and_failed_status(self):
+        self.transport.pending_sleeps = 0
+        matching = {"feature": "matching", "flow": "matching-place-crud",
+                    "run_id": "0123456789abcdef", "parameters": {}}
+        for operation, metadata, status in (
+            ("cleanup", matching, "failed"),
+            ("feature-observe", matching, "failed"),
+            ("offline-observe", {}, "failed"),
+            ("prepare", {**matching, "feature": "profile"}, "failed"),
+            ("prepare", {}, "failed"),
+            ("prepare", matching, "failed\n"),
+            ("prepare", matching, None),
+            ("export", {}, "failed"),
+        ):
+            with self.subTest(operation=operation, feature=metadata.get("feature"), status=status):
+                self.transport.result = json.dumps({
+                    "status": status, "reason": "matching_members_http_401",
+                    "details": SYNTHETIC_SECRET,
+                }).encode("utf-8")
+                self.assert_failure(
+                    "bootstrap-" + operation + "-failed",
+                    lambda: self.device.bootstrap(operation, CREDENTIALS, **metadata),
+                )
+        self.assert_no_credential_arguments()
+
     def test_matching_prepare_rejects_unreviewed_or_malformed_reasons(self):
         self.transport.pending_sleeps = 0
         known = "matching_peer_unavailable"
         reasons = (
             "matching_unknown_failure",
             "matching_setup_failed",
+            "matching_users_http_401", "matching_members_network_failed",
+            "matching_members_http_099", "matching_members_http_600", "matching_members_http_0401",
+            "matching_members_http_４０１", "matching_members_http_4١٢", "matching_members_http_-1",
+            "matching_members_http_401\n", "matching_members_http_401_extra",
+            " matching_catalog_network_error", "matching_places_parse_error-" + SYNTHETIC_SECRET,
+            "setup_feature_prepare_failed\n", "setup_result_failed-" + SYNTHETIC_SECRET,
             known + SYNTHETIC_SECRET,
             SYNTHETIC_SECRET + known,
             SYNTHETIC_SECRET,
@@ -924,7 +1195,8 @@ class SessionTransportTests(unittest.TestCase):
         for index, reason in enumerate(reasons):
             with self.subTest(reason_index=index):
                 payload = json.dumps({
-                    "status": "failed", "reason": reason, "details": SYNTHETIC_SECRET,
+                    "status": "failed", "reason": reason, "code": "matching_members_http_401",
+                    "details": SYNTHETIC_SECRET,
                 }, ensure_ascii=False).encode("utf-8")
                 self.transport.result = payload
                 self.assert_failure(

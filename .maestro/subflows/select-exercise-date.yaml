@@ -17,10 +17,25 @@ appId: com.project200.undabang
 - assertVisible:
     id: date_tv
     text: "${EXERCISE_START_DATE.substring(0, 4) + '년 ' + parseInt(EXERCISE_START_DATE.substring(5, 7), 10) + '월'}"
+# above는 셀의 윗변만 비교하므로 화면 중앙 쪽으로 스크롤해 하단 고정 작성 버튼을 피합니다.
 # Maestro 2.11.0은 $가 든 표현식을 보간하지 않으므로 정규식 앵커를 밖에 둡니다.
+- scrollUntilVisible:
+    element:
+      id: calendar_day_tv
+      text: "^${EXERCISE_START_DATE.split('.').join('-')}( 동기화 대기)?$"
+      above:
+        id: exercise_create_btn
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
 - tapOn:
     id: calendar_day_tv
     text: "^${EXERCISE_START_DATE.split('.').join('-')}( 동기화 대기)?$"
+    above:
+      id: exercise_create_btn
+# 작성 폼이 열렸다면 목록을 탐색하기 전에 실패합니다.
+- assertVisible:
+    id: exercise_create_btn
 # 로딩 기본값이나 이전 날짜의 행이 아닌, 새로 렌더링된 목록/빈 상태를 기다립니다.
 - scrollUntilVisible:
     element:

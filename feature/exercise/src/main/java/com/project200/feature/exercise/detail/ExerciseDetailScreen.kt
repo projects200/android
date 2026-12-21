@@ -72,6 +72,12 @@ import com.project200.presentation.utils.UiState
 import com.project200.undabang.feature.exercise.R
 import com.project200.undabang.presentation.R as PresentationR
 
+private enum class PhotoLoadState {
+    LOADING,
+    LOADED,
+    ERROR,
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ExerciseDetailScreen(
@@ -103,6 +109,7 @@ fun ExerciseDetailScreen(
             },
             onCancel = { confirmDiscard = null },
             onDismiss = { confirmDiscard = null },
+            modifier = Modifier.semantics { testTagsAsResourceId = true },
             confirmButtonModifier = Modifier.testTag("exercise_remote_discard_confirm"),
             cancelButtonModifier = Modifier.testTag("exercise_remote_discard_cancel"),
             messageStyle = MaterialTheme.typography.contentRegular,
@@ -263,13 +270,31 @@ private fun DetailContent(
                     ) {
                         HorizontalPager(
                             state = pagerState,
-                            modifier = Modifier.fillMaxWidth().height(240.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(240.dp)
+                                    .testTag("exercise_detail_photos_count_${pictures.size}"),
                         ) { page ->
+                            var loadState by remember(pictures[page].source) {
+                                mutableStateOf(PhotoLoadState.LOADING)
+                            }
                             AsyncImage(
                                 model = pictures[page].source,
                                 contentDescription = null,
                                 contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize(),
+                                onSuccess = { loadState = PhotoLoadState.LOADED },
+                                onError = { loadState = PhotoLoadState.ERROR },
+                                modifier =
+                                    Modifier
+                                        .fillMaxSize()
+                                        .testTag(
+                                            when (loadState) {
+                                                PhotoLoadState.LOADING -> "exercise_detail_photo_loading"
+                                                PhotoLoadState.LOADED -> "exercise_detail_photo_loaded"
+                                                PhotoLoadState.ERROR -> "exercise_detail_photo_error"
+                                            },
+                                        ),
                             )
                         }
                         if (pictures.size > 1) {
@@ -374,6 +399,7 @@ private fun DetailContent(
                         label = stringResource(R.string.exercise_record_desc),
                         value = record.detail.orEmpty(),
                         minHeight = 120.dp,
+                        valueModifier = Modifier.testTag("exercise_detail_description"),
                     )
                 }
             }

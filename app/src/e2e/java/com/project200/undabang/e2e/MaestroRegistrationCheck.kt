@@ -34,9 +34,16 @@ internal class MaestroRegistrationCheck
             val observed = RegistrationObservation(apiService)
             // 실제 저장소의 회원 확인·승인 대기 경계를 따르며 계정 교체를 자동 승인하지 않습니다.
             val repository = AuthRepositoryImpl(observed, preferences, authStateManager, sessionDataCleaner, ioDispatcher, imageFileStore)
-            if (repository.checkIsRegistered() != RegistrationStatus.Registered) {
-                throw MaestroSetupFailure(observed.failureReason ?: "registration_unknown")
-            }
+            val fallbackReason =
+                when (repository.checkIsRegistered()) {
+                    RegistrationStatus.Registered -> null
+                    RegistrationStatus.Unregistered -> "registration_unregistered"
+                    is RegistrationStatus.ConfirmationRequired -> "registration_confirmation_required"
+                    RegistrationStatus.Indeterminate ->
+                        if (observed.lookupStarted) "registration_indeterminate" else "registration_lookup_not_started"
+                    RegistrationStatus.Cancelled -> "registration_cancelled"
+                }
+            if (fallbackReason != null) throw MaestroSetupFailure(observed.failureReason ?: fallbackReason)
             // 로컬 저장 실패는 네트워크 진단으로 잡지 않고 원래 예외로 전달합니다.
             return repository.getMemberId()?.takeIf { it.isNotBlank() }
                 ?: throw MaestroSetupFailure("registration_member_id_missing")
@@ -57,12 +64,15 @@ internal class MaestroRegistrationCheck
             return response.data?.memberId ?: throw MaestroSetupFailure("registration_response_missing")
         }
 
-        // 각 조회 안에서만 고정 코드 하나를 보관합니다. 응답·예외·본문은 저장하지 않습니다.
+        // 각 조회의 시작 여부와 고정 코드만 보관합니다. 응답·예외·본문은 저장하지 않습니다.
         private class RegistrationObservation(private val delegate: ApiService) : ApiService by delegate {
+            var lookupStarted = false
+                private set
             var failureReason: String? = null
                 private set
 
             override suspend fun getIsRegistered(): BaseResponse<GetIsRegisteredData> {
+                lookupStarted = true
                 val response =
                     try {
                         delegate.getIsRegistered()

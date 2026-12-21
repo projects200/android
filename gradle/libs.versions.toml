@@ -95,7 +95,7 @@ playServicesLocation = "21.3.0"
 tedClustering = "1.0.2"
 
 # Compose Drag/Drop Reorderable
-reorderable = "2.4.0"
+reorderable = "2.3.3"
 
 [libraries]
 

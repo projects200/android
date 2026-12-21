@@ -35,10 +35,12 @@ tags:
     text: "${EXERCISE_TITLE}"
 - assertVisible:
     id: exercise_start_date
-    text: "${EXERCISE_START_DATE.split('.').join('[.]')}"
+    containsDescendants:
+      - text: "${EXERCISE_START_DATE.split('.').join('[.]')}"
 - assertVisible:
     id: exercise_end_date
-    text: "${EXERCISE_END_DATE.split('.').join('[.]')}"
+    containsDescendants:
+      - text: "${EXERCISE_END_DATE.split('.').join('[.]')}"
 - runFlow:
     file: ../subflows/set-exercise-time.yaml
     env:
@@ -54,18 +56,6 @@ tags:
 - tapOn:
     id: exercise_complete
 
-# 점수 획득 여부는 서버 정책에 따라 다릅니다. 어느 분기든 실제 목록의 저장값을 검증합니다.
-- extendedWaitUntil:
-    visible:
-      id: ".*(confirm_btn|exercise_create_btn)"
-    timeout: 30000
-- runFlow:
-    when:
-      visible:
-        id: confirm_btn
-    commands:
-      - tapOn:
-          id: confirm_btn
 - extendedWaitUntil:
     visible:
       id: exercise_create_btn
