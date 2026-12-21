@@ -58,7 +58,8 @@ jobs:
        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR","CONTRIBUTOR"]'), github.event.pull_request.author_association)) ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev')
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # 기본 CI의 42개 직렬 흐름과 실제 WorkManager 재시도 대기를 포함한 job 전체 한도입니다.
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.suite == 'regression' && 90 || 150 }}
     # DEV 계정 비밀은 환경에서 읽고, 허용 ref 제한은 외부 환경 정책으로 유지합니다.
     environment:
       name: maestro-dev
