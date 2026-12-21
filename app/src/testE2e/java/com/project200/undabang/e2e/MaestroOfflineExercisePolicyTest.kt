@@ -11,6 +11,7 @@ import com.project200.data.local.entity.ExerciseRecoveryState
 import com.project200.data.local.entity.ExerciseSyncEntity
 import com.project200.data.local.entity.ExerciseSyncError
 import com.project200.data.local.entity.SyncState
+import com.project200.undabang.e2e.MaestroOfflineExercisePolicy.ClockRead
 import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,11 +27,28 @@ class MaestroOfflineExercisePolicyTest {
     private val now = 1794150000000L
 
     @Test
-    fun `missing server version and clock are distinct prerequisites not fixture success`() {
-        failure("offline_server_version_prerequisite") { MaestroOfflineExercisePolicy.requireClockContract(remote(version = null), now) }
-        failure("offline_server_clock_prerequisite") { MaestroOfflineExercisePolicy.requireClockContract(remote(clock = null), now) }
-        failure("offline_server_clock_untrusted") { MaestroOfflineExercisePolicy.requireClockContract(remote(clock = now / 1000), now) }
-        assertThat(MaestroOfflineExercisePolicy.requireClockContract(remote(), now)).isEqualTo(7L to now)
+    fun `server version and clock trust checks still apply to both pre mutation reads`() {
+        for (read in ClockRead.entries) {
+            failure("offline_server_version_prerequisite") {
+                MaestroOfflineExercisePolicy.requireClockContract(remote(version = null, clock = null), now, read)
+            }
+            failure("offline_server_clock_untrusted") {
+                MaestroOfflineExercisePolicy.requireClockContract(remote(clock = now / 1000), now, read)
+            }
+            assertThat(MaestroOfflineExercisePolicy.requireClockContract(remote(), now, read)).isEqualTo(7L to now)
+        }
+    }
+
+    @Test
+    fun `missing and nonpositive clocks are rejected at their detail read`() {
+        for (clock in listOf(null, 0L, -1L)) {
+            failure("offline_server_clock_prerequisite") {
+                MaestroOfflineExercisePolicy.requireClockContract(remote(clock = clock), now, ClockRead.FREEZE_REMOTE)
+            }
+            failure("offline_server_clock_before_patch_prerequisite") {
+                MaestroOfflineExercisePolicy.requireClockContract(remote(clock = clock), now, ClockRead.BEFORE_PATCH)
+            }
+        }
     }
 
     @Test

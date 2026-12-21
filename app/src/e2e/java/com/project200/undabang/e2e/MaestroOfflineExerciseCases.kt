@@ -16,6 +16,7 @@ import com.project200.data.local.entity.ExerciseRecoveryState
 import com.project200.data.local.entity.ExerciseSyncEntity
 import com.project200.data.local.entity.ExerciseSyncError
 import com.project200.data.local.entity.SyncState
+import com.project200.undabang.e2e.MaestroOfflineExercisePolicy.ClockRead
 import com.project200.undabang.exercise.ExerciseSyncWorker
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.delay
@@ -616,7 +617,7 @@ internal class MaestroOfflineExerciseCases
             if (ext.has("remoteMutation")) fail("offline_remote_mutation_uncertain")
             val before = read(api.getExerciseRecordDetail(serverId(saved)))
             val now = System.currentTimeMillis()
-            val (version, clock) = MaestroOfflineExercisePolicy.requireClockContract(before, now)
+            val (version, clock) = MaestroOfflineExercisePolicy.requireClockContract(before, now, ClockRead.BEFORE_PATCH)
             val baseline = ext.getJSONObject("remoteBefore")
             if (version != baseline.getLong("version") || before.exerciseDetail != initialDescription(run)) {
                 fail("offline_remote_fixture_changed")
@@ -650,7 +651,7 @@ internal class MaestroOfflineExerciseCases
             if (response.exerciseId != serverId(saved) || responseVersion <= version) fail("offline_server_version_prerequisite")
             val after = read(api.getExerciseRecordDetail(serverId(saved)))
             if (after.version == null) fail("offline_server_version_prerequisite")
-            if (after.editedAt == null) fail("offline_server_clock_prerequisite")
+            if (after.editedAt == null) fail("offline_server_clock_after_patch_prerequisite")
             if (
                 !bodyMatches(after, run, edited = false, remote = true, before.exercisePersonalType, before.exerciseLocation) ||
                 after.version != responseVersion || after.editedAt != now || after.pictureDataList != before.pictureDataList
@@ -710,7 +711,7 @@ internal class MaestroOfflineExerciseCases
                 fail("offline_remote_fixture_changed")
             }
             if (request.flow.startsWith("offline-conflict-")) {
-                MaestroOfflineExercisePolicy.requireClockContract(remote, System.currentTimeMillis())
+                MaestroOfflineExercisePolicy.requireClockContract(remote, System.currentTimeMillis(), ClockRead.FREEZE_REMOTE)
             }
             ext.put(
                 "remoteBefore",

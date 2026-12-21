@@ -51,6 +51,8 @@ OFFLINE_CONTROL_ACTIONS = frozenset({
 OFFLINE_PREREQUISITE_FAILURES = {
     "offline_server_version_prerequisite": "offline-prerequisite-server-version",
     "offline_server_clock_prerequisite": "offline-prerequisite-server-clock",
+    "offline_server_clock_before_patch_prerequisite": "offline-prerequisite-server-clock-before-patch",
+    "offline_server_clock_after_patch_prerequisite": "offline-prerequisite-server-clock-after-patch",
     "offline_server_clock_untrusted": "offline-prerequisite-server-clock-untrusted",
     "offline_conflict_clock_order_prerequisite": "offline-prerequisite-conflict-clock-order",
     "offline_local_clock_prerequisite": "offline-prerequisite-local-clock",

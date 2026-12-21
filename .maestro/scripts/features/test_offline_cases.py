@@ -1223,25 +1223,40 @@ class DriverBoundaryTests(unittest.TestCase):
         self.assertIn("online", self.events[unblock:completed])
         self.assertLess(completed, self.index("feature-observe:exercise-case-points-stable"))
 
-    def test_server_contract_failure_after_ui_creation_is_preparation_failure_not_success(self):
+    def test_server_clock_preparation_failure_survives_unsafe_cleanup(self):
         original = self.device.bootstrap.side_effect
-
-        def no_contract(operation, request, **metadata):
-            result = original(operation, request, **metadata)
-            if metadata.get("action") == "remote-update":
-                raise core.BootstrapFailure(operation, "offline", {
-                    "status": "failed", "reason": "offline_server_clock_contract_missing",
-                })
-            return result
-
-        self.device.bootstrap.side_effect = no_contract
         self.fail_cleanup = True
-        result = self.run_driver("offline-conflict-local")
-        self.assertIn("offline-prerequisite-server-clock-contract", result[0][2])
-        status = json.loads((self.output / "offline/offline-conflict-local/result.json").read_text())
-        self.assertEqual(status["failureStage"], "preparation")
-        self.assertEqual(status["cleanupStatus"], "failed")
-        self.assertNotIn("ui:delete", self.events)
+        for action, reason, public_code in (
+            ("block-body", "offline_server_clock_prerequisite", "offline-prerequisite-server-clock"),
+            ("remote-update", "offline_server_clock_before_patch_prerequisite",
+             "offline-prerequisite-server-clock-before-patch"),
+            ("remote-update", "offline_server_clock_after_patch_prerequisite",
+             "offline-prerequisite-server-clock-after-patch"),
+            ("remote-update", "offline_server_clock_contract_missing", "offline-prerequisite-server-clock-contract"),
+        ):
+            with self.subTest(reason=reason):
+                self.events.clear()
+                self.args.output = self.output / public_code
+
+                def no_contract(operation, request, **metadata):
+                    result = original(operation, request, **metadata)
+                    if metadata.get("action") == action:
+                        raise core.BootstrapFailure(operation, "offline", {"status": "failed", "reason": reason})
+                    return result
+
+                self.device.bootstrap.side_effect = no_contract
+                result = self.run_driver("offline-conflict-local")
+                errors = result[0][2]
+                self.assertIn(public_code, errors)
+                self.assertIn("bootstrap-cleanup-failed-offline-exercise-cleanup-unsafe", errors)
+                self.assertIn("private-state-preserved-for-recovery", errors)
+                status = json.loads((self.args.output / "offline/offline-conflict-local/result.json").read_text())
+                self.assertEqual(status["errors"], errors)
+                self.assertEqual(status["failureStage"], "preparation")
+                self.assertEqual(status["cleanupStatus"], "failed")
+                self.assertFalse(status["uiCompleted"])
+                self.assertNotIn("ui:edit", self.events)
+                self.assertNotIn("ui:delete", self.events)
 
     def test_command_diagnostic_errors_preserve_original_failure_and_unsafe_cleanup(self):
         self.fail_cleanup = True

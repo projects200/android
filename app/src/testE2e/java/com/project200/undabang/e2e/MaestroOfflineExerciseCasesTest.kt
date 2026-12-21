@@ -9,6 +9,7 @@ import com.project200.data.datasource.ExerciseImageFileStore
 import com.project200.data.datasource.ExerciseRecordLocalDataSource
 import com.project200.data.datasource.PreparedExerciseImage
 import com.project200.data.dto.BaseResponse
+import com.project200.data.dto.ExerciseIdDto
 import com.project200.data.dto.GetExerciseRecordData
 import com.project200.data.dto.GetExerciseRecordListDto
 import com.project200.data.dto.PictureData
@@ -55,6 +56,7 @@ class MaestroOfflineExerciseCasesTest {
             MaestroOfflineTimerInput(45, 75, "offline-step"),
         )
     private val request = MaestroFeatureRequest("offline", "offline-session-retain", run.id, memberId, JSONObject())
+    private val conflictRequest = request.copy(flow = "offline-conflict-local")
     private lateinit var database: UndabangDatabase
     private lateinit var local: ExerciseRecordLocalDataSource
     private lateinit var fixture: MaestroOfflineExerciseCases
@@ -224,6 +226,102 @@ class MaestroOfflineExerciseCasesTest {
             assertThat(saved.getJSONObject("extendedExercise").has("retained")).isFalse()
             coVerify(exactly = 0) { api.postExerciseRecord(any()) }
         }
+
+    @Test
+    fun `initial missing clock stops conflict preparation before arming transport`() =
+        runTest {
+            val ext = conflictBaseline()
+            coEvery { api.getExerciseRecordDetail(101) } returns BaseResponse(true, "OK", "", conflictDetail(clock = null))
+
+            failure("offline_server_clock_prerequisite") { fixture.control(conflictRequest, run, saved, "block-body") }
+
+            assertThat(ext.has("remoteBefore")).isFalse()
+            coVerify(exactly = 1) { api.getExerciseRecordDetail(101) }
+            verify(exactly = 0) { transport.arm(any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun `missing clock after freeze prevents sending the remote patch`() =
+        runTest {
+            val ext = freezeConflict()
+            coEvery { api.getExerciseRecordDetail(101) } returns BaseResponse(true, "OK", "", conflictDetail(clock = null))
+
+            failure("offline_server_clock_before_patch_prerequisite") {
+                fixture.control(conflictRequest, run, saved, "remote-update")
+            }
+
+            assertThat(ext.has("remoteMutation")).isFalse()
+            coVerify(exactly = 2) { api.getExerciseRecordDetail(101) }
+            coVerify(exactly = 0) { api.patchExerciseRecord(any(), any()) }
+        }
+
+    @Test
+    fun `missing post patch clock cannot acknowledge the mutation`() =
+        runTest {
+            expectUnacknowledgedPatch(clock = null, code = "offline_server_clock_after_patch_prerequisite")
+        }
+
+    @Test
+    fun `present post patch clock that disagrees with the patch is still a contract mismatch`() =
+        runTest {
+            expectUnacknowledgedPatch(clock = 0L, code = "offline_server_clock_contract_missing")
+        }
+
+    private fun conflictBaseline(): JSONObject =
+        saved.getJSONObject("extendedExercise")
+            .put("baselineSynced", true).put("localId", "owned").put("serverId", 101L)
+            .put("baselineVersion", 1L).put("photoAId", 901L)
+            .put("firstPending", JSONObject().put("personalType", "").put("location", ""))
+
+    private suspend fun freezeConflict(): JSONObject {
+        val ext = conflictBaseline()
+        coEvery { api.getExerciseRecordDetail(101) } coAnswers {
+            BaseResponse(true, "OK", "", conflictDetail(clock = System.currentTimeMillis() - 1_000L))
+        }
+        every { transport.arm(memberId, run.id, "owned", MaestroOfflineTransport.Mode.BODY) } returns Unit
+        fixture.control(conflictRequest, run, saved, "block-body")
+        return ext
+    }
+
+    private suspend fun expectUnacknowledgedPatch(
+        clock: Long?,
+        code: String,
+    ) {
+        val ext = freezeConflict()
+        var patched = false
+        coEvery { api.getExerciseRecordDetail(101) } coAnswers {
+            val detail =
+                if (patched) {
+                    conflictDetail(clock).copy(exerciseDetail = "e2e-remote-${run.id}", version = 2L)
+                } else {
+                    conflictDetail(clock = System.currentTimeMillis() - 1_000L)
+                }
+            BaseResponse(true, "OK", "", detail)
+        }
+        coEvery { api.patchExerciseRecord(101, any()) } coAnswers {
+            patched = true
+            BaseResponse(true, "OK", "", ExerciseIdDto(101, 2))
+        }
+
+        failure(code) { fixture.control(conflictRequest, run, saved, "remote-update") }
+
+        assertThat(ext.getJSONObject("remoteMutation").getBoolean("acknowledged")).isFalse()
+        coVerify(exactly = 3) { api.getExerciseRecordDetail(101) }
+        coVerify(exactly = 1) { api.patchExerciseRecord(101, any()) }
+    }
+
+    private fun conflictDetail(clock: Long?) =
+        GetExerciseRecordData(
+            run.exerciseTitle,
+            "e2e-body-${run.id}",
+            "",
+            run.startedAt,
+            run.endedAt,
+            "",
+            listOf(PictureData(901, "", "synthetic", "png")),
+            1,
+            clock,
+        )
 
     private suspend fun failure(
         code: String,

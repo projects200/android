@@ -11,12 +11,24 @@ import org.json.JSONObject
 
 /** Pure checks shared by real observations and uncertain-boundary tests. Never changes product state. */
 internal object MaestroOfflineExercisePolicy {
+    enum class ClockRead {
+        FREEZE_REMOTE,
+        BEFORE_PATCH,
+    }
+
     fun requireClockContract(
         remote: GetExerciseRecordData,
         now: Long,
+        read: ClockRead,
     ): Pair<Long, Long> {
         val version = remote.version?.takeIf { it >= 0 } ?: fail("offline_server_version_prerequisite")
-        val clock = remote.editedAt?.takeIf { it > 0 } ?: fail("offline_server_clock_prerequisite")
+        val clock =
+            remote.editedAt?.takeIf { it > 0 } ?: fail(
+                when (read) {
+                    ClockRead.FREEZE_REMOTE -> "offline_server_clock_prerequisite"
+                    ClockRead.BEFORE_PATCH -> "offline_server_clock_before_patch_prerequisite"
+                },
+            )
         // The client sends real epoch milliseconds. Seconds, future clocks and large skew are not usable fixtures.
         if (kotlin.math.abs(now - clock) > 300_000L) fail("offline_server_clock_untrusted")
         return version to clock
