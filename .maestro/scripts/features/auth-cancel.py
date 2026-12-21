@@ -1,6 +1,7 @@
 """Inspect real provider browser entry before cancelling an OAuth request."""
 
 import time
+from pathlib import Path
 
 from auth_provider import (
     APP_PACKAGE, BROWSER_PACKAGE, focused_package, provider_screen_visible,
