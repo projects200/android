@@ -14,21 +14,27 @@ FLOWS = ("auth-login-google",)
 MEMBER_KEYS = {"auth-login-google": "MAESTRO_AUTH_GOOGLE_MEMBER_ID"}
 
 
-def verified_member(device, expected):
+def export_member(device):
     try:
         device.bootstrap("export")
         payload = device.require("shell", "-T", "run-as", APP_PACKAGE, "cat", "files/maestro-session.json")
         if len(payload) > 1048576:
             raise RuntimeError("auth-export-invalid")
         session = json.loads(payload)
-        if not isinstance(session, dict) or not isinstance(session.get("authState"), dict) or not session["authState"]:
+        if (not isinstance(session, dict) or not isinstance(session.get("authState"), dict)
+                or not session["authState"] or not isinstance(session.get("memberId"), str)
+                or not session["memberId"]):
             raise RuntimeError("auth-export-invalid")
-        if session.get("memberId") != expected:
-            raise RuntimeError("auth-member-mismatch")
+        return session["memberId"]
     except (TypeError, ValueError):
         raise RuntimeError("auth-export-invalid") from None
     finally:
         device.remove_private(include_session=True)
+
+
+def verified_member(device, expected):
+    if export_member(device) != expected:
+        raise RuntimeError("auth-member-mismatch")
 
 
 def run_one(core, args, device, flow):
