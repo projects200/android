@@ -35,10 +35,12 @@ tags:
     text: "${EXERCISE_TITLE}"
 - assertVisible:
     id: exercise_start_date
-    text: "${EXERCISE_START_DATE.split('.').join('[.]')}"
+    containsDescendants:
+      - text: "${EXERCISE_START_DATE.split('.').join('[.]')}"
 - assertVisible:
     id: exercise_end_date
-    text: "${EXERCISE_END_DATE.split('.').join('[.]')}"
+    containsDescendants:
+      - text: "${EXERCISE_END_DATE.split('.').join('[.]')}"
 - runFlow:
     file: ../subflows/set-exercise-time.yaml
     env:

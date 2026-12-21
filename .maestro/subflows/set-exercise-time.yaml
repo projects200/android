@@ -26,4 +26,5 @@ appId: com.project200.undabang
     id: exercise_time_confirm
 - assertVisible:
     id: "${TIME_BUTTON}"
-- assertVisible: "${TIME_HOUR}:${TIME_MINUTE}"
+    containsDescendants:
+      - text: "${TIME_HOUR}:${TIME_MINUTE}"

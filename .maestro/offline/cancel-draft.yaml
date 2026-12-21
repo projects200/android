@@ -16,16 +16,20 @@ appId: com.project200.undabang
     timeout: 20000
 - assertVisible:
     id: exercise_start_date
-    text: ${EXERCISE_START_DATE.split('.').join('[.]')}
+    containsDescendants:
+      - text: ${EXERCISE_START_DATE.split('.').join('[.]')}
 - assertVisible:
     id: exercise_end_date
-    text: ${EXERCISE_END_DATE.split('.').join('[.]')}
+    containsDescendants:
+      - text: ${EXERCISE_END_DATE.split('.').join('[.]')}
 - assertVisible:
     id: exercise_start_time
-    text: ${EXERCISE_START_HOUR + ':' + START_MINUTE}
+    containsDescendants:
+      - text: ${EXERCISE_START_HOUR + ':' + START_MINUTE}
 - assertVisible:
     id: exercise_end_time
-    text: ${EXERCISE_END_HOUR + ':00'}
+    containsDescendants:
+      - text: ${EXERCISE_END_HOUR + ':00'}
 - tapOn: 뒤로가기
 - extendedWaitUntil:
     visible:
