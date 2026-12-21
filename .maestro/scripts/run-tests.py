@@ -90,6 +90,12 @@ COMMON_FAILURES = {
     "private_file_failed": "private-file",
     "local_session_clear_failed": "local-session-clear",
     "setup_failed": "setup",
+    "setup_session_failed": "setup-session",
+    "setup_recovery_failed": "setup-recovery",
+    "setup_fixture_clean_failed": "setup-fixture-clean",
+    "setup_feature_prepare_failed": "setup-feature-prepare",
+    "setup_feature_cleanup_failed": "setup-feature-cleanup",
+    "setup_result_failed": "setup-result",
 }
 SECONDARY_CLEANUP_FAILURES = {
     "private_file_failed": "private-file",
@@ -187,6 +193,10 @@ REGISTRATION_FAILURES = {
     "registration_network_timeout": "registration-network-timeout",
     "registration_parse_error": "registration-parse-error",
     "registration_unknown": "registration-unknown",
+    "registration_lookup_not_started": "registration-lookup-not-started",
+    "registration_confirmation_required": "registration-confirmation-required",
+    "registration_indeterminate": "registration-indeterminate",
+    "registration_cancelled": "registration-cancelled",
 }
 REGISTRATION_HTTP_FAILURE = re.compile(r"registration_http_([1-5][0-9]{2})")
 CLEANUP_TRANSPORT_FAILURES = frozenset({
@@ -250,6 +260,10 @@ MATCHING_PREPARE_FAILURES = {
         "bootstrap-prepare-failed-matching-private-file-failed",
     "matching_request_invalid": "bootstrap-prepare-failed-matching-request-invalid",
 }
+MATCHING_LOOKUP_FAILURE = re.compile(
+    r"matching_(?:members|profile|catalog|places|rooms)_"
+    r"(?:http_[1-5][0-9]{2}|network_timeout|network_error|parse_error|unexpected)"
+)
 
 
 class RunnerFailure(Exception):
@@ -298,7 +312,11 @@ def bootstrap_failure_code(operation, feature, reason):
     if feature == "profile":
         return PROFILE_PREPARE_FAILURES.get(reason, failure)
     if feature == "matching":
-        return MATCHING_PREPARE_FAILURES.get(reason, failure)
+        reviewed = MATCHING_PREPARE_FAILURES.get(reason)
+        if reviewed is not None:
+            return reviewed
+        if operation == "prepare" and MATCHING_LOOKUP_FAILURE.fullmatch(reason):
+            return failure + "-" + reason.replace("_", "-")
     return failure
 
 

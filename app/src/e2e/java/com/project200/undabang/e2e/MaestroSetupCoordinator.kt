@@ -1,5 +1,6 @@
 package com.project200.undabang.e2e
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
@@ -39,53 +40,7 @@ internal class MaestroSetupCoordinator
                                 protocol.writeSession(sessionBootstrap.currentState(), memberId)
                                 protocol.writeStatus("exported")
                             }
-                            is MaestroSetupRequest.FixtureOperation -> {
-                                val today = LocalDate.now()
-                                if (request.fixtureStartDate > today) throw MaestroSetupFailure("fixture_range_invalid")
-                                val feature = request.featureRequest
-                                val offlineCleanup =
-                                    request.operation == "cleanup" && feature?.feature == "offline"
-                                if (offlineCleanup) {
-                                    val owned = feature ?: throw MaestroSetupFailure("invalid_request")
-                                    protocol.validateFeatureRecovery(owned, required = true)
-                                    offlineFixtures.validateRequest(owned)
-                                    if (MaestroOfflineFixtures.isExtendedRequest(owned)) {
-                                        offlineFixtures.validateCleanupContext(owned)
-                                        sessionBootstrap.verifyCurrent(request.memberId)
-                                    } else {
-                                        sessionBootstrap.authenticateForOfflineCleanup(request.authState, request.memberId)
-                                    }
-                                } else {
-                                    val extended = feature?.let { MaestroOfflineFixtures.isExtendedRequest(it) } == true
-                                    if (extended) protocol.validateFeatureRecovery(feature)
-                                    sessionBootstrap.authenticate(request.authState, request.memberId)
-                                    if (!extended) protocol.validateFeatureRecovery(feature)
-                                }
-                                // 인증과 대상 handler 확인을 모두 마친 뒤에만 서버 정리를 시작합니다.
-                                val handler =
-                                    feature?.let {
-                                        featureFixtures[it.feature] ?: throw MaestroSetupFailure("feature_fixture_missing")
-                                    }
-                                val variables =
-                                    if (request.operation == "prepare") {
-                                        fixtureCleaner.clean(request.fixtureStartDate, today)
-                                        if (feature != null && handler != null) {
-                                            protocol.markFeatureRecovery(feature)
-                                            handler.prepare(feature)
-                                        } else {
-                                            emptyMap()
-                                        }
-                                    } else {
-                                        if (feature != null && handler != null) handler.cleanup(feature)
-                                        if (feature == null || !MaestroOfflineFixtures.isExtendedRequest(feature)) {
-                                            fixtureCleaner.clean(request.fixtureStartDate, today)
-                                        }
-                                        sessionBootstrap.clearSession()
-                                        if (feature != null) protocol.completeFeatureRecovery()
-                                        emptyMap()
-                                    }
-                                protocol.writeStatus(if (request.operation == "prepare") "ready" else "cleaned", variables)
-                            }
+                            is MaestroSetupRequest.FixtureOperation -> runFixtureOperation(request)
                             is MaestroSetupRequest.OfflineObservation -> {
                                 protocol.validateFeatureRecovery(request.featureRequest, required = true)
                                 offlineFixtures.validateRequest(request.featureRequest)
@@ -137,6 +92,75 @@ internal class MaestroSetupCoordinator
                         failClosed("setup_failed", preserveLocalDataOnFailure, preserveSessionOnFailure)
                     }
                 }
+            }
+
+        private suspend fun runFixtureOperation(request: MaestroSetupRequest.FixtureOperation) {
+            val today = LocalDate.now()
+            if (request.fixtureStartDate > today) throw MaestroSetupFailure("fixture_range_invalid")
+            val feature = request.featureRequest
+            val offlineCleanup = request.operation == "cleanup" && feature?.feature == "offline"
+            if (offlineCleanup) {
+                val owned = feature ?: throw MaestroSetupFailure("invalid_request")
+                fixtureStep("setup_recovery_failed") {
+                    protocol.validateFeatureRecovery(owned, required = true)
+                    offlineFixtures.validateRequest(owned)
+                }
+                if (MaestroOfflineFixtures.isExtendedRequest(owned)) {
+                    fixtureStep("setup_recovery_failed") { offlineFixtures.validateCleanupContext(owned) }
+                    fixtureStep("setup_session_failed") { sessionBootstrap.verifyCurrent(request.memberId) }
+                } else {
+                    fixtureStep("setup_session_failed") {
+                        sessionBootstrap.authenticateForOfflineCleanup(request.authState, request.memberId)
+                    }
+                }
+            } else {
+                val extended = feature?.let { MaestroOfflineFixtures.isExtendedRequest(it) } == true
+                if (extended) fixtureStep("setup_recovery_failed") { protocol.validateFeatureRecovery(feature) }
+                fixtureStep("setup_session_failed") { sessionBootstrap.authenticate(request.authState, request.memberId) }
+                if (!extended) fixtureStep("setup_recovery_failed") { protocol.validateFeatureRecovery(feature) }
+            }
+            // 인증과 대상 handler 확인을 모두 마친 뒤에만 서버 정리를 시작합니다.
+            val handler =
+                feature?.let {
+                    featureFixtures[it.feature] ?: throw MaestroSetupFailure("feature_fixture_missing")
+                }
+            val variables =
+                if (request.operation == "prepare") {
+                    fixtureStep("setup_fixture_clean_failed") { fixtureCleaner.clean(request.fixtureStartDate, today) }
+                    if (feature != null && handler != null) {
+                        fixtureStep("setup_recovery_failed") { protocol.markFeatureRecovery(feature) }
+                        fixtureStep("setup_feature_prepare_failed") { handler.prepare(feature) }
+                    } else {
+                        emptyMap()
+                    }
+                } else {
+                    if (feature != null && handler != null) {
+                        fixtureStep("setup_feature_cleanup_failed") { handler.cleanup(feature) }
+                    }
+                    if (feature == null || !MaestroOfflineFixtures.isExtendedRequest(feature)) {
+                        fixtureStep("setup_fixture_clean_failed") { fixtureCleaner.clean(request.fixtureStartDate, today) }
+                    }
+                    fixtureStep("setup_session_failed") { sessionBootstrap.clearSession() }
+                    if (feature != null) fixtureStep("setup_recovery_failed") { protocol.completeFeatureRecovery() }
+                    emptyMap()
+                }
+            fixtureStep("setup_result_failed") {
+                protocol.writeStatus(if (request.operation == "prepare") "ready" else "cleaned", variables)
+            }
+        }
+
+        private inline fun <T> fixtureStep(
+            reason: String,
+            block: () -> T,
+        ): T =
+            try {
+                block()
+            } catch (failure: MaestroSetupFailure) {
+                throw failure
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                throw MaestroSetupFailure(reason)
             }
 
         private suspend fun failClosed(

@@ -383,6 +383,24 @@ class MaestroOfflineRecoveryTest {
         }
 
     @Test
+    fun `예상 밖 갱신 예외는 세션 단계만 남기고 복구와 미전송 데이터를 보존한다`() =
+        runTest {
+            val secret = "synthetic-private-refresh-error"
+            coEvery { authManager.refreshAccessToken() } throws IOException(secret)
+            writeCleanup()
+
+            coordinator.consumeRequest()
+
+            assertFailure("setup_session_failed")
+            assertThat(resultFile.readText()).doesNotContain(secret)
+            assertThat(result().getJSONArray("cleanupFailures").length()).isEqualTo(0)
+            assertPreserved()
+            assertThat(current.isAuthorized).isFalse()
+            coVerify(exactly = 0) { api.getIsRegistered() }
+            assertNoFixtureCalls()
+        }
+
+    @Test
     fun `갱신 네트워크 오류는 비공개 상세 없이 구분하고 복구와 회원 경계를 보존한다`() =
         runTest {
             val template = AuthorizationException.GeneralErrors.NETWORK_ERROR
@@ -799,7 +817,7 @@ class MaestroOfflineRecoveryTest {
                 runTest { bootstrap.authenticate(savedState, MEMBER) }
             }
 
-        assertThat(failure.reason).isEqualTo("registration_unknown")
+        assertThat(failure.reason).isEqualTo("registration_confirmation_required")
         assertThat(preferences.getRetainedMemberId()).isEqualTo("other-local-member")
         assertThat(preferences.getMemberId()).isNull()
         assertThat(preferences.getPendingLogin()?.targetMemberId).isEqualTo(MEMBER)
