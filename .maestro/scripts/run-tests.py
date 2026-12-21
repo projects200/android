@@ -409,9 +409,10 @@ def select_suites(name):
         suites = [builtin_suite(("smoke-tabs",))]
         if name == "all":
             suites.append(builtin_suite(FLOWS["regression"]))
+        excluded = {"auth-login", "chatting"} if name == "ci" else {"auth-login"}
         suites.extend(
             descriptor for feature, descriptor in descriptors.items()
-            if feature not in {"chatting", "auth-login"} or (name == "all" and feature == "chatting")
+            if feature not in excluded
         )
         suites.append(builtin_suite(("login-screen",)))
     elif name in FLOWS:
@@ -1666,6 +1667,8 @@ def load_feature_module(suite):
     path = ROOT / ".maestro" / "scripts" / "features" / (suite["name"] + ".py")
     if not path.is_file():
         return None
+    if str(path.parent) not in sys.path:
+        sys.path.insert(0, str(path.parent))
     spec = importlib.util.spec_from_file_location("maestro_feature_" + suite["name"], path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module

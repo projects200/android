@@ -2,65 +2,16 @@
 
 import json
 import os
-import re
 import time
-import uuid
 from pathlib import Path
 
+from auth_provider import (
+    APP_PACKAGE, BROWSER_PACKAGE, focused_package, provider_screen_visible,
+    provider_ui, wait_for_provider, wait_for_return,
+)
 
 FLOWS = ("auth-login-google",)
-APP_PACKAGE = "com.project200.undabang"
-BROWSER_PACKAGE = "com.android.chrome"
-PROVIDER_MARKERS = {
-    "auth-login-google": b"accounts.google.com",
-}
-MEMBER_KEYS = {
-    "auth-login-google": "MAESTRO_AUTH_GOOGLE_MEMBER_ID",
-}
-
-
-def focused_package(window_dump):
-    if not isinstance(window_dump, bytes) or len(window_dump) > 262144:
-        return None
-    match = re.search(rb"mCurrentFocus=Window\{[^\n]*?\s([a-zA-Z0-9_.]+)/[a-zA-Z0-9_.$]+", window_dump)
-    return match.group(1).decode("ascii") if match else None
-
-
-def provider_screen_visible(ui_dump, flow):
-    if not isinstance(ui_dump, bytes) or len(ui_dump) > 1048576 or b"<hierarchy" not in ui_dump:
-        return False
-    return PROVIDER_MARKERS[flow] in ui_dump
-
-
-def provider_ui(device):
-    path = "/sdcard/undabang-auth-" + uuid.uuid4().hex + ".xml"
-    # 제공자 화면 원문은 기기의 임시 파일에서만 읽고 즉시 지웁니다
-    script = "trap 'rm -f " + path + "' EXIT; uiautomator dump " + path + " >/dev/null && cat " + path
-    code, output, _ = device.call("shell", "sh", "-c", script, timeout=15)
-    return output if code == 0 else b""
-
-
-def wait_for_provider(device, flow, timeout=30):
-    deadline = time.monotonic() + timeout
-    saw_browser = False
-    while time.monotonic() < deadline:
-        code, windows, _ = device.call("shell", "dumpsys", "window", timeout=10)
-        if code == 0 and focused_package(windows) == BROWSER_PACKAGE:
-            saw_browser = True
-            if provider_screen_visible(provider_ui(device), flow):
-                return
-        time.sleep(1)
-    raise RuntimeError("auth-provider-screen-unconfirmed" if saw_browser else "auth-browser-not-opened")
-
-
-def wait_for_return(device, timeout):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        code, windows, _ = device.call("shell", "dumpsys", "window", timeout=10)
-        if code == 0 and focused_package(windows) == APP_PACKAGE:
-            return
-        time.sleep(2)
-    raise RuntimeError("auth-app-return-unconfirmed")
+MEMBER_KEYS = {"auth-login-google": "MAESTRO_AUTH_GOOGLE_MEMBER_ID"}
 
 
 def verified_member(device, expected):
