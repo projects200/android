@@ -1,62 +1,21 @@
 """Inspect real provider browser entry before cancelling an OAuth request."""
 
-import re
 import time
-import uuid
-from pathlib import Path
 
+from auth_provider import (
+    APP_PACKAGE, BROWSER_PACKAGE, focused_package, provider_screen_visible,
+    provider_ui, wait_for_provider, wait_for_return,
+)
 
 FLOWS = ("auth-cancel-kakao", "auth-cancel-google")
-BROWSER_PACKAGE = "com.android.chrome"
-APP_PACKAGE = "com.project200.undabang"
-PROVIDER_MARKERS = {
-    "auth-cancel-kakao": b"accounts.kakao.com",
-    "auth-cancel-google": b"accounts.google.com",
-}
-
-
-def focused_package(window_dump):
-    if not isinstance(window_dump, bytes) or len(window_dump) > 262144:
-        return None
-    match = re.search(rb"mCurrentFocus=Window\{[^\n]*?\s([a-zA-Z0-9_.]+)/[a-zA-Z0-9_.$]+", window_dump)
-    return match.group(1).decode("ascii") if match else None
-
-
-def provider_screen_visible(ui_dump, flow):
-    if not isinstance(ui_dump, bytes) or len(ui_dump) > 1048576 or b"<hierarchy" not in ui_dump:
-        return False
-    return PROVIDER_MARKERS[flow] in ui_dump
-
-
-def provider_ui(device):
-    path = "/sdcard/undabang-auth-" + uuid.uuid4().hex + ".xml"
-    # 인증 화면 원문은 호스트 아티팩트에 저장하지 않고 기기 임시 파일도 즉시 지웁니다
-    script = "trap 'rm -f " + path + "' EXIT; uiautomator dump " + path + " >/dev/null && cat " + path
-    code, output, _ = device.call("shell", "sh", "-c", script, timeout=15)
-    return output if code == 0 else b""
 
 
 def observe_provider(device, flow, timeout=30):
-    deadline = time.monotonic() + timeout
-    saw_browser = False
-    while time.monotonic() < deadline:
-        code, windows, _ = device.call("shell", "dumpsys", "window", timeout=10)
-        if code == 0 and focused_package(windows) == BROWSER_PACKAGE:
-            saw_browser = True
-            if provider_screen_visible(provider_ui(device), flow):
-                return
-        time.sleep(1)
-    raise RuntimeError("auth-provider-screen-unconfirmed" if saw_browser else "auth-browser-not-opened")
+    wait_for_provider(device, flow, timeout)
 
 
 def wait_for_app(device, timeout=20):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        code, windows, _ = device.call("shell", "dumpsys", "window", timeout=10)
-        if code == 0 and focused_package(windows) == APP_PACKAGE:
-            return
-        time.sleep(1)
-    raise RuntimeError("auth-app-return-unconfirmed")
+    wait_for_return(device, timeout)
 
 
 def run_one(core, args, device, flow, redactor):
@@ -66,11 +25,11 @@ def run_one(core, args, device, flow, redactor):
     folder.mkdir(parents=True, exist_ok=True)
     try:
         device.clear()
-        core.run_maestro(device, flow, folder, redactor, args.flow_timeout)
+        core.run_maestro(device, flow, folder, redactor, args.flow_timeout, sensitive=True)
         observe_provider(device, flow)
         device.require("shell", "input", "keyevent", "KEYCODE_BACK")
         wait_for_app(device)
-        core.run_maestro(device, "auth-cancel-return", folder, redactor, args.flow_timeout)
+        core.run_maestro(device, "auth-cancel-return", folder, redactor, args.flow_timeout, sensitive=True)
     except core.RunInterrupted:
         errors.append("run-interrupted")
     except core.RunnerFailure as failure:

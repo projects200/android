@@ -1570,14 +1570,16 @@ def save_driver_connectivity(device, destination):
         pass
 
 
-def run_maestro(device, flow, output, redactor, timeout, fixture_start_date=None, variables=None):
+def run_maestro(device, flow, output, redactor, timeout, fixture_start_date=None, variables=None,
+                sensitive=False):
     try:
-        _run_maestro(device, flow, output, redactor, timeout, fixture_start_date, variables)
+        _run_maestro(device, flow, output, redactor, timeout, fixture_start_date, variables, sensitive)
     except RunInterrupted:
         raise
     except Exception:
         try:
-            save_driver_connectivity(device, output / flow)
+            if not sensitive:
+                save_driver_connectivity(device, output / flow)
         except RunInterrupted:
             raise
         except Exception:
@@ -1585,7 +1587,8 @@ def run_maestro(device, flow, output, redactor, timeout, fixture_start_date=None
         raise
 
 
-def _run_maestro(device, flow, output, redactor, timeout, fixture_start_date=None, variables=None):
+def _run_maestro(device, flow, output, redactor, timeout, fixture_start_date=None, variables=None,
+                 sensitive=False):
     maestro = shutil.which("maestro")
     if not maestro:
         raise RunnerFailure("maestro-unavailable")
@@ -1622,7 +1625,7 @@ def _run_maestro(device, flow, output, redactor, timeout, fixture_start_date=Non
         try:
             code, stdout, stderr = command(argv, env, timeout=timeout)
             if code != 0:
-                if not flow.startswith("auth-cancel-"):
+                if not sensitive:
                     save_failure_logcat(device, output / flow, redactor)
                     last_anr = save_failure_anr(device, output / flow)
                     save_failure_classification(last_anr, output / flow)
@@ -1633,7 +1636,8 @@ def _run_maestro(device, flow, output, redactor, timeout, fixture_start_date=Non
             raise
         except Exception:
             try:
-                save_driver_failure(raw, output / flow)
+                if not sensitive:
+                    save_driver_failure(raw, output / flow)
             except RunInterrupted:
                 raise
             except Exception:
@@ -1641,7 +1645,7 @@ def _run_maestro(device, flow, output, redactor, timeout, fixture_start_date=Non
             raise
         finally:
             # 외부 인증 화면에는 계정 정보가 보일 수 있어 원문 디버그 산출물을 저장하지 않습니다
-            if not flow.startswith("auth-cancel-"):
+            if not sensitive:
                 save_debug(raw, output / flow, redactor, stdout + b"\n" + stderr)
 
 def write_report(output, results):
@@ -1664,6 +1668,8 @@ def load_feature_module(suite):
     path = ROOT / ".maestro" / "scripts" / "features" / (suite["name"] + ".py")
     if not path.is_file():
         return None
+    if str(path.parent) not in sys.path:
+        sys.path.insert(0, str(path.parent))
     spec = importlib.util.spec_from_file_location("maestro_feature_" + suite["name"], path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
